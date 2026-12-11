@@ -1,0 +1,64 @@
+{
+  "request": {
+    "issueKey": "PROC-123",
+    "partNumber": "BR-114",
+    "partName": "Bracket, anodized",
+    "quantity": 2000,
+    "budget": 9000,
+    "currency": "USD",
+    "requiredBy": "2027-01-20",
+    "quoteDate": "2026-12-20",
+    "buyer": "M. Okafor",
+    "note": "Line restart. Existing tool was scrapped in October."
+  },
+  "quotes": [
+    {
+      "vendor": "Atlas Metal",
+      "unitPrice": 3.9,
+      "moq": 2000,
+      "tooling": 1200,
+      "freight": 380,
+      "leadDays": 22,
+      "finish": "anodized",
+      "receivedAt": "2026-12-18"
+    },
+    {
+      "vendor": "Braewood",
+      "unitPrice": 4.35,
+      "moq": 2000,
+      "tooling": 0,
+      "freight": 0,
+      "leadDays": 34,
+      "finish": "anodized",
+      "receivedAt": "2026-12-19"
+    },
+    {
+      "vendor": "Corvus",
+      "unitPrice": 3.4,
+      "moq": 5000,
+      "tooling": 650,
+      "freight": 300,
+      "leadDays": 15,
+      "finish": null,
+      "receivedAt": "2026-12-19"
+    }
+  ],
+  "pastDecisions": [
+    {
+      "partNumber": "BR-114",
+      "vendor": "Braewood",
+      "issueKey": "PROC-097",
+      "date": "2026-09-14",
+      "outcome": "declined",
+      "reason": "Promised 18 days, delivered in 31. Line stopped for two shifts."
+    },
+    {
+      "partNumber": "BR-114",
+      "vendor": "Atlas Metal",
+      "issueKey": "PROC-102",
+      "date": "2026-10-02",
+      "outcome": "approved",
+      "reason": "Delivered on the promised date. Tooling cost was absorbed in the unit price."
+    }
+  ]
+}

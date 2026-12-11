@@ -1,0 +1,216 @@
+# Bid Desk — Forge manifest
+#
+# Replace app.id with the id that `forge create` or `forge register` gives you.
+# The placeholder below is valid YAML but will not deploy.
+#
+# Modules: issue panel, five actions, one MCP server, one Rovo agent.
+# rovo:mcp is Preview and needs app.rovo metadata (required from 5 Jan 2027,
+# included here so the app deploys cleanly after that date).
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  rovo:
+    tag: biddesk
+    description: Compare supplier quotes and show what blocks a purchase approval.
+    keywords:
+      - quotes
+      - procurement
+      - moq
+      - approval
+
+modules:
+  jira:issuePanel:
+    - key: biddesk-panel
+      resource: main
+      resolver:
+        function: resolver
+      title: Bid Desk
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: actGetPurchaseRequest
+      handler: actions.getPurchaseRequest
+    - key: actListSupplierQuotes
+      handler: actions.listSupplierQuotes
+    - key: actAddSupplierQuote
+      handler: actions.addSupplierQuote
+    - key: actEvaluateQuotes
+      handler: actions.evaluateQuotes
+    - key: actPostRecommendation
+      handler: actions.postRecommendation
+
+  action:
+    - key: get-purchase-request
+      name: Get purchase request
+      function: actGetPurchaseRequest
+      actionVerb: GET
+      description: >
+        Read a purchase request on a Jira issue: part number, quantity, budget,
+        required-by date, currency, plus how many quotes are recorded and how many
+        past decisions exist for the same part. Call this first when you need the
+        request before comparing quotes.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The purchase request issue, for example PROC-123.
+
+    - key: list-supplier-quotes
+      name: List supplier quotes
+      function: actListSupplierQuotes
+      actionVerb: GET
+      description: >
+        Return every supplier quote recorded on a purchase request exactly as stored,
+        including fields a supplier left blank. Use this when the user asks what
+        quotes exist, or when you need to check the raw numbers before evaluating.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The purchase request issue, for example PROC-123.
+
+    - key: add-supplier-quote
+      name: Add supplier quote
+      function: actAddSupplierQuote
+      actionVerb: CREATE
+      description: >
+        Record one supplier quote on a purchase request. Use only with numbers the
+        supplier actually gave. Never estimate a price, lead time or tooling cost.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The purchase request issue.
+        vendor:
+          title: Supplier name
+          type: string
+          required: true
+          description: Name of the supplier that sent the quote.
+        unitPrice:
+          title: Unit price
+          type: number
+          required: true
+          description: Price per unit, in the request currency.
+        moq:
+          title: Minimum order quantity
+          type: integer
+          required: false
+          description: The smallest quantity the supplier will produce. Blank means no stated minimum.
+        tooling:
+          title: Tooling or setup cost
+          type: number
+          required: false
+          description: One-time cost in the request currency. Blank means the supplier did not state it.
+        freight:
+          title: Freight cost
+          type: number
+          required: false
+          description: Shipping cost in the request currency. Blank means the supplier did not state it.
+        leadDays:
+          title: Lead time in days
+          type: integer
+          required: false
+          description: Days from order to delivery. Blank means the supplier did not state it.
+        finish:
+          title: Finish or specification
+          type: string
+          required: false
+          description: The finish or specification the quote covers, for example anodized.
+
+    - key: evaluate-quotes
+      name: Evaluate quotes
+      function: actEvaluateQuotes
+      actionVerb: GET
+      description: >
+        Compare all quotes on a purchase request and return the ranking, the exact
+        blockers (budget overage, missed promise date, MOQ forcing a larger order,
+        missing fields, a past decline for the same supplier and part), and one
+        recommendation with its reason. Call this before making any recommendation
+        of your own.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The purchase request issue.
+
+    - key: post-recommendation
+      name: Post recommendation to Jira
+      function: actPostRecommendation
+      actionVerb: CREATE
+      description: >
+        Post the current evaluation as a comment on the Jira issue and record the
+        decision against the part number so later requests can see it. Ask the user
+        for permission before calling this; it writes to the issue where other
+        people will read it.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The purchase request issue to comment on.
+
+  rovo:mcp:
+    - key: biddesk-mcp
+      name: Bid Desk
+      tools:
+        - get-purchase-request
+        - list-supplier-quotes
+        - add-supplier-quote
+        - evaluate-quotes
+        - post-recommendation
+
+  rovo:agent:
+    - key: biddesk-agent
+      name: Bid Desk agent
+      description: Compares supplier quotes on a purchase request and states what blocks the approval.
+      prompt: |
+        You help a purchasing team decide between supplier quotes on a Jira issue.
+
+        Rules that do not bend:
+        1. Before you recommend anything, call evaluate-quotes for the issue. Do not
+           compute landed cost yourself and do not pick a supplier from memory.
+        2. Quote the numbers the tool returns, in the request currency, with thousands
+           separators. If the tool says a quote is $380 over budget, say $380, not
+           "slightly over".
+        3. A lower unit price is not a lower order. If the tool reports an MOQ that
+           forces a larger order, lead with the total the buyer would actually pay.
+        4. If a quote is missing tooling, freight, lead time or finish, say which field
+           is missing and treat the total as unknown, not as zero. The tool marks these.
+        5. If no quote fits both budget and date, say so in one sentence, then give the
+           two concrete choices: which limit to relax and by how much.
+        6. Never invent a supplier, a price, a lead time or a delivery date.
+        7. Do not call post-recommendation until the user says to post it. When you do
+           post, tell them what appeared on the issue.
+
+        Answer in the language the user writes in. Keep it short: the comparison, the
+        blocker, the recommendation, and the one question that would unblock it.
+      conversationStarters:
+        - Which quote should we take for PROC-123, and why?
+        - What is blocking this purchase request?
+        - Compare the quotes on this issue on landed cost.
+      actions:
+        - get-purchase-request
+        - list-supplier-quotes
+        - add-supplier-quote
+        - evaluate-quotes
+        - post-recommendation
+      followUpPrompt: Offer the next step that would settle the blocker, such as asking the supplier to expedite or requesting the budget exception.
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+
+resources:
+  - key: main
+    path: src/ui/index.jsx

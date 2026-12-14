@@ -7,6 +7,7 @@
     "budget": 9000,
     "currency": "USD",
     "requiredBy": "2027-01-20",
+    "requiredByOffsetDays": 31,
     "quoteDate": "2026-12-20",
     "buyer": "M. Okafor",
     "note": "Line restart. Existing tool was scrapped in October."

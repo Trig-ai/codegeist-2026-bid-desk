@@ -1,104 +1,91 @@
-# Setup
+# Setup, deploy, and what a judge has to click
 
-Everything here runs on the machine that will deploy the app, with Node.js 22 or newer
-and a free Atlassian developer account.
+Two different audiences: the developer deploying the app, and the judge installing it.
 
-## What you need
+## 1. What you need
 
-- Node.js 22+
-- `npm install -g @forge/cli`
-- An Atlassian account
-- A Jira Cloud site where you can install apps (a free developer site is enough:
-  https://developer.atlassian.com/platform/forge/developer-sites/)
+- Node.js 22 or 24 on the machine that deploys (Forge CLI supports those; the app's own
+  tests run on any Node 20+).
+- A free Atlassian Cloud developer account: https://developer.atlassian.com/cloud/
+- A Jira site you administer, e.g. `your-site.atlassian.net`.
+- Forge CLI: `npm install -g @forge/cli`
 
-## Create the scaffold, then copy this source in
-
-The Forge CLI generates the build configuration the UI Kit needs. Start from its
-template so the bundler, `package.json` scripts and app id are correct, then replace the
-template's source with this repository's files.
+## 2. Deploy
 
 ```
-forge create
-# 1. name the app: bid-desk
-# 2. choose: UI Kit
-# 3. choose: Jira
-```
-
-```
-cd bid-desk
-cp <this repo>/manifest.yml .
-cp -r <this repo>/src .
-npm install @forge/resolver @forge/api @forge/bridge @forge/react react
-```
-
-Open `manifest.yml` and replace `app.id` with the id the scaffold generated. If you did
-not keep it, `forge register` in the app directory prints one.
-
-## Check it before deploying
-
-```
-forge lint
-forge deploy -e development
-forge install --upgrade --site <your-site>.atlassian.net --product Jira
-```
-
-Open a Jira issue in any project. The Bid Desk panel appears in the issue view sidebar.
-Press "Load sample quotes" to write the demo request and three quotes into Forge
-storage for that issue, then read the comparison.
-
-## Ship to production and share with judges
-
-Sharing links install the production environment, so deploy there before creating one.
-
-```
+npm install                 # app dependencies, also used by the tests
+forge login                 # your Atlassian account
+forge register bid-desk     # registers the app and writes the real app.id into manifest.yml
 forge deploy -e production
 forge install --upgrade --site <your-site>.atlassian.net --product Jira
 ```
 
-Then in the developer console (https://developer.atlassian.com/console/myapps/):
+`manifest.yml` ships with `app.id: ari:cloud:ecosystem::app/00000000-...`. `forge register`
+replaces it; a placeholder cannot deploy.
 
-1. Open the app → Distribution → Sharing → Enable sharing.
-2. Copy the installation link. That link is what goes in the Devpost submission.
-
-The judge opens the link, installs the app on their own site, opens any Jira issue and
-sees the panel. The demo data is written per issue, so their site is unaffected until
-they press the button.
-
-## Turn on the MCP tools
-
-The `rovo:mcp` module is Preview. Tools reach external clients like Claude Code only
-after a site admin enables them.
-
-1. Atlassian Administration → Apps → Sites → your site → Connected apps.
-2. Select the Bid Desk app, open its details, enable the tools.
-3. Copy the app id from `manifest.yml` (`app.id` → the UUID after `ari:cloud:ecosystem::app/`).
-4. Add the endpoint to your MCP client:
+Check the deploy before sharing anything:
 
 ```
-claude mcp add --transport http biddesk https://mcp.atlassian.com/forge/<appId>
+node --test tests/          # 52 tests, no account needed
+forge lint                  # needs the login above
+forge logs -e production    # after the first panel load, to see resolver errors
 ```
 
-5. In Claude Code, run `/mcp`, complete the OAuth consent for the site, and the five
-   Bid Desk tools appear.
+## 3. Share it with the judges
 
-Rovo agents inside the site do not need this step: `rovo:agent` and the actions are
-available in Rovo Studio as soon as the app is installed, provided Rovo is on for that
-site.
+Developer console (https://developer.atlassian.com/console/myapps/) → your app →
+**Distribution → Sharing** → enable. The console then gives you the installation link that
+goes into the Devpost submission. The install link is a production link, not a tunnel.
 
-## Minimum scope for a judge to see the app work
+## 4. Load the sample request (30 seconds, for the demo)
 
-If an earlier step fails, the submission still stands on the parts that do not depend
-on a build:
+1. Open or create a Jira issue in the project you use for purchasing, e.g. `PROC-123`.
+2. Open the issue panel and press **Load the sample request instead**.
+3. The panel fills with the recorded scenario: three quotes, one trap, one decline.
 
-- The agent and the five actions live in the manifest. A judge with Rovo can call them
-  without the UI.
-- `tools/simulate.py` reproduces every number in the video from the same fixture file.
-- The panel is the only piece that needs the UI Kit build.
+The sample dates are built from the day it is loaded, so the story is the same whenever
+the panel is opened: quotes arrive today, the line needs the parts 31 days from now, and a
+supplier whose lead time is 34 days misses that date by three days.
 
-## Permissions the app asks for
+To try the real path instead, press **Record purchase request**, fill in quantity, budget
+and the required-by date, then **Add a quote** for each supplier. Leave a field blank if
+the supplier did not state it; the app will report the total as unknown rather than guess.
 
-- `read:jira-work` — read the issue the panel runs on
-- `write:jira-work` — post the comparison comment
-- `storage:app` — keep the request, quotes and past decisions
+## 5. Enable the MCP tools (for the Best app with Atlassian MCP bonus)
 
-No external network calls, no third-party services.
+External MCP exposure is off by default, per installation.
+
+1. A site admin opens Atlassian Administration → **Apps** → your site →
+   **Connected apps** → **Bid Desk** (the app that declares `rovo:mcp`) → turn on the six
+   tools.
+2. The endpoint is
+   `https://mcp.atlassian.com/forge/<the UUID part of app.id>`.
+3. In the MCP client (Claude Code, or any remote MCP client), add that URL as a remote MCP
+   server. The client opens an OAuth 2.1 consent screen; pick the site where the app is
+   installed and approve.
+4. Ask: "What is blocking the purchase request in PROC-123?" The client calls
+   `evaluate-quotes` and answers with the same numbers the panel shows.
+
+Without an Atlassian account you can still exercise the same six tools over stdio:
+
+```
+node tools/mcp-server.cjs      # server
+node tools/mcp-client.cjs      # a scripted client session
+```
+
+## 6. Enable the Rovo agent (for the Best Agents bonus)
+
+The `rovo:agent` module is deployed with the app. On a site where Rovo is enabled, open the
+Rovo chat panel in Jira, choose **Bid Desk agent**, and ask "Which quote should we take for
+PROC-123, and why?". Where Rovo is off for the site, the agent does not appear; the panel
+and the MCP tools still work.
+
+## 7. Judge checklist
+
+- [ ] Installation link opens and installs on a Jira site
+- [ ] Panel appears on an issue; **Load the sample request instead** fills it
+- [ ] The verdict reads: approve Atlas Metal at $9,380, $380 over the $9,000 budget (4.2%)
+- [ ] **Post comparison** writes a formatted comment to the issue
+- [ ] The comment is recorded against part number BR-114, so a second request for the same
+      part shows the history
+- [ ] MCP tools answer `evaluate-quotes` with the same numbers (section 5)

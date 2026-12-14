@@ -1,11 +1,10 @@
 # Bid Desk — Forge manifest
 #
-# Replace app.id with the id that `forge create` or `forge register` gives you.
-# The placeholder below is valid YAML but will not deploy.
+# Replace app.id with the id that `forge register` gives you before deploying;
+# the placeholder below is valid YAML but will not deploy.
 #
-# Modules: issue panel, five actions, one MCP server, one Rovo agent.
-# rovo:mcp is Preview and needs app.rovo metadata (required from 5 Jan 2027,
-# included here so the app deploys cleanly after that date).
+# Modules: one Jira issue panel, six Rovo/MCP actions, one MCP server, one Rovo agent.
+# rovo:mcp is Preview and requires the app.rovo metadata below (mandatory from 5 Jan 2027).
 
 app:
   id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
@@ -37,6 +36,8 @@ modules:
       handler: actions.getPurchaseRequest
     - key: actListSupplierQuotes
       handler: actions.listSupplierQuotes
+    - key: actUpsertPurchaseRequest
+      handler: actions.upsertPurchaseRequest
     - key: actAddSupplierQuote
       handler: actions.addSupplierQuote
     - key: actEvaluateQuotes
@@ -50,10 +51,10 @@ modules:
       function: actGetPurchaseRequest
       actionVerb: GET
       description: >
-        Read a purchase request on a Jira issue: part number, quantity, budget,
-        required-by date, currency, plus how many quotes are recorded and how many
-        past decisions exist for the same part. Call this first when you need the
-        request before comparing quotes.
+        Read the purchase request recorded on a Jira issue: part number, quantity, budget,
+        currency, required-by date, plus how many quotes are recorded and how many past
+        decisions exist for the same part. Call this first when you need the request
+        before comparing quotes.
       inputs:
         issueKey:
           title: Jira issue key
@@ -67,8 +68,8 @@ modules:
       actionVerb: GET
       description: >
         Return every supplier quote recorded on a purchase request exactly as stored,
-        including fields a supplier left blank. Use this when the user asks what
-        quotes exist, or when you need to check the raw numbers before evaluating.
+        including fields the supplier left blank. Use this when the user asks what quotes
+        exist, or when you need the raw numbers before evaluating.
       inputs:
         issueKey:
           title: Jira issue key
@@ -76,13 +77,64 @@ modules:
           required: true
           description: The purchase request issue, for example PROC-123.
 
+    - key: upsert-purchase-request
+      name: Record purchase request
+      function: actUpsertPurchaseRequest
+      actionVerb: CREATE
+      description: >
+        Record or update the purchase request on an issue: part number, quantity, budget,
+        currency and the date the parts are needed. Do not invent any of these values; ask
+        the user for anything they have not given.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The purchase request issue.
+        quantity:
+          title: Quantity
+          type: integer
+          required: true
+          description: How many units the request is for.
+        requiredBy:
+          title: Required by
+          type: string
+          required: true
+          description: The date the parts are needed, as YYYY-MM-DD.
+        partNumber:
+          title: Part number
+          type: string
+          required: false
+          description: The part or item number, so past decisions on the same part can be found.
+        partName:
+          title: Part name
+          type: string
+          required: false
+          description: Short description of the part.
+        budget:
+          title: Budget
+          type: number
+          required: false
+          description: Amount approved for this purchase, in the request currency. Blank if none is set.
+        currency:
+          title: Currency
+          type: string
+          required: false
+          description: Currency code such as USD or KRW. Defaults to USD.
+        buyer:
+          title: Buyer
+          type: string
+          required: false
+          description: Who is raising the request.
+
     - key: add-supplier-quote
       name: Add supplier quote
       function: actAddSupplierQuote
       actionVerb: CREATE
       description: >
-        Record one supplier quote on a purchase request. Use only with numbers the
-        supplier actually gave. Never estimate a price, lead time or tooling cost.
+        Record one supplier quote on a purchase request. Use only numbers the supplier
+        actually gave. Never estimate a price, lead time, tooling cost or finish; leave the
+        input blank instead.
       inputs:
         issueKey:
           title: Jira issue key
@@ -130,11 +182,10 @@ modules:
       function: actEvaluateQuotes
       actionVerb: GET
       description: >
-        Compare all quotes on a purchase request and return the ranking, the exact
-        blockers (budget overage, missed promise date, MOQ forcing a larger order,
-        missing fields, a past decline for the same supplier and part), and one
-        recommendation with its reason. Call this before making any recommendation
-        of your own.
+        Compare all quotes on a purchase request and return the ranking, the exact blockers
+        (budget overage, missed promise date, MOQ forcing a larger order, missing fields, a
+        past decline for the same supplier and part), and one recommendation with its
+        reason. Call this before making any recommendation of your own.
       inputs:
         issueKey:
           title: Jira issue key
@@ -147,10 +198,9 @@ modules:
       function: actPostRecommendation
       actionVerb: CREATE
       description: >
-        Post the current evaluation as a comment on the Jira issue and record the
-        decision against the part number so later requests can see it. Ask the user
-        for permission before calling this; it writes to the issue where other
-        people will read it.
+        Post the current evaluation as a comment on the Jira issue and record the decision
+        against the part number so later requests can see it. Ask the user for permission
+        before calling this; it writes to the issue where other people will read it.
       inputs:
         issueKey:
           title: Jira issue key
@@ -164,6 +214,7 @@ modules:
       tools:
         - get-purchase-request
         - list-supplier-quotes
+        - upsert-purchase-request
         - add-supplier-quote
         - evaluate-quotes
         - post-recommendation
@@ -172,27 +223,7 @@ modules:
     - key: biddesk-agent
       name: Bid Desk agent
       description: Compares supplier quotes on a purchase request and states what blocks the approval.
-      prompt: |
-        You help a purchasing team decide between supplier quotes on a Jira issue.
-
-        Rules that do not bend:
-        1. Before you recommend anything, call evaluate-quotes for the issue. Do not
-           compute landed cost yourself and do not pick a supplier from memory.
-        2. Quote the numbers the tool returns, in the request currency, with thousands
-           separators. If the tool says a quote is $380 over budget, say $380, not
-           "slightly over".
-        3. A lower unit price is not a lower order. If the tool reports an MOQ that
-           forces a larger order, lead with the total the buyer would actually pay.
-        4. If a quote is missing tooling, freight, lead time or finish, say which field
-           is missing and treat the total as unknown, not as zero. The tool marks these.
-        5. If no quote fits both budget and date, say so in one sentence, then give the
-           two concrete choices: which limit to relax and by how much.
-        6. Never invent a supplier, a price, a lead time or a delivery date.
-        7. Do not call post-recommendation until the user says to post it. When you do
-           post, tell them what appeared on the issue.
-
-        Answer in the language the user writes in. Keep it short: the comparison, the
-        blocker, the recommendation, and the one question that would unblock it.
+      prompt: resource:agent-resource;prompts/bid-desk-agent.md
       conversationStarters:
         - Which quote should we take for PROC-123, and why?
         - What is blocking this purchase request?
@@ -200,6 +231,7 @@ modules:
       actions:
         - get-purchase-request
         - list-supplier-quotes
+        - upsert-purchase-request
         - add-supplier-quote
         - evaluate-quotes
         - post-recommendation
@@ -214,3 +246,5 @@ permissions:
 resources:
   - key: main
     path: src/ui/index.jsx
+  - key: agent-resource
+    path: resource/agent

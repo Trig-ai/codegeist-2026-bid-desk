@@ -1,144 +1,164 @@
 # Bid Desk
 
-A Jira app for contract-manufacturing purchasing. Supplier quotes become one comparable, approval-ready decision on the issue where the purchase request already lives.
+A Jira app for contract-manufacturing purchasing. Supplier quotes become one comparable,
+approval-ready decision on the issue where the purchase request already lives.
 
-Built for Codegeist 2026 (Atlassian), category: Apps for Specialized Industries.
-Target bonus prizes: Best Agents (Rovo agent) and Best app with Atlassian MCP.
+Built on Atlassian Forge for **Codegeist 2026**, category **Apps for Specialized
+Industries**, submitted for the **Best Agents (Rovo)** and **Best app with Atlassian MCP**
+bonus prizes.
+
+![The Bid Desk issue panel](docs/preview/panel.png)
 
 ## The problem this solves
 
-A purchase request for a machined part receives three supplier quotes. The cheapest
-price per unit is rarely the cheapest order, because MOQ, tooling, freight and lead
-time change the total, and the person assembling the request has to hold all of that
-in a spreadsheet while the approval sits in Jira.
+A purchase request for 2,000 machined brackets gets three quotes:
+
+| Supplier | Unit price | MOQ | Tooling | Freight | Lead time |
+| --- | --- | --- | --- | --- | --- |
+| Atlas Metal | $3.90 | 2,000 | $1,200 | $380 | 22 days |
+| Braewood | $4.35 | 2,000 | none | included | 34 days |
+| Corvus | $3.40 | **5,000** | $650 | $300 | 15 days |
+
+The cheapest price per unit is $3.40. The order that actually ships is **$17,950**,
+because the minimum order is 5,000 units. The cheapest complete total ($8,700) arrives
+three days after the line restarts. The only workable option is $380 over budget.
+
+None of this is hidden in the quotes. It is just not in one place, so it lives in a
+spreadsheet next to the Jira issue, and the next person to touch that part number starts
+from zero.
 
 Bid Desk does the arithmetic and states what is blocking:
 
-- unit price × the quantity you are actually forced to buy (MOQ), not the quantity requested
+- unit price × the quantity you are forced to buy (MOQ), not the quantity requested
 - tooling and freight added, not ignored
 - the promise date compared with the required-by date
-- missing quote fields named, not averaged away
-- past decisions on the same part number, pulled back in
+- a missing field named, and the total reported as unknown rather than zero
+- past decisions on the same part number, including why a supplier was declined
 
 It does not choose for you. It tells you the exact overage, the exact delay, and what
-would need to change.
+would have to change.
 
 ## What is in the app
 
-| Surface | Where it appears |
-| --- | --- |
-| Issue panel | Bid Desk panel on a Jira issue: quote table, verdict, two buttons |
-| Rovo agent | "Bid Desk" agent with five actions it can call |
-| MCP server | Five tools available to Rovo Studio agents and to external MCP clients such as Claude Code |
+| Surface | Where it appears | Code |
+| --- | --- | --- |
+| Issue panel | Bid Desk panel on a Jira issue: ranked quotes, verdict, add a quote, post the comparison | `src/ui/index.jsx` |
+| Rovo agent | "Bid Desk agent" with six actions it can call | `manifest.yml` → `rovo:agent`, `resource/agent/prompts/bid-desk-agent.md` |
+| MCP server | Six tools for Rovo Studio agents and external MCP clients | `manifest.yml` → `rovo:mcp` |
 
-Actions exposed as MCP tools:
+Actions, exposed as MCP tools:
 
-- `get_purchase_request` — spec plus quotes for an issue
-- `list_supplier_quotes` — raw quotes as stored
-- `add_supplier_quote` — record one supplier quote
-- `evaluate_quotes` — ranked comparison, blockers, recommendation
-- `post_recommendation` — write the decision comment to Jira and record it
+- `get-purchase-request` — the request plus how many quotes and past decisions exist
+- `list-supplier-quotes` — raw quotes, blank fields included
+- `upsert-purchase-request` — record the request (quantity, budget, required-by)
+- `add-supplier-quote` — record one quote; a unit price is required, nothing is estimated
+- `evaluate-quotes` — ranking, blockers, verdict, plain-text comparison
+- `post-recommendation` — write the comparison as an ADF comment and record the decision
 
-## Demo data
+## Run it locally in two commands
 
-`src/core/fixtures.json` holds one purchase request and three quotes that were built to
-reproduce a real trap: the lowest unit price is the most expensive order.
-
-- Atlas Metal: $3.90/unit, MOQ 2,000, tooling $1,200, freight $380, 22 days
-- Braewood: $4.35/unit, MOQ 2,000, no tooling, freight included, 34 days
-- Corvus: $3.40/unit, MOQ 5,000, tooling $650, freight $300, 15 days, finish unspecified
-
-Request: 2,000 units, budget $9,000, required by 2027-01-20, quote date 2026-12-20.
-
-`tools/simulate.py` runs the same evaluation on that data outside Jira and prints what
-the panel and the agent return. Use it to check numbers before recording the demo.
+No Atlassian account, no deploy, no network:
 
 ```
-python3 tools/simulate.py
+npm install
+node tools/simulate.cjs
 ```
 
-## Setup
+`tools/simulate.cjs` runs the real evaluation on the recorded demo data and prints what
+the panel and the agent return, followed by the comment the app posts.
 
-The Forge CLI wires the build for the UI Kit, so create the app from the official
-template first and copy this source in. Everything below runs on the machine that will
-deploy, with Node.js 22 or newer.
+```
+node tools/host.cjs state PROC-123     # the panel view, as the resolver returns it
+node tools/host.cjs comment PROC-123   # post the comparison, print the comment
+node tools/host.cjs doc PROC-123       # the ForgeDoc the panel component renders
+node tools/preview.cjs                 # write docs/preview/panel.html (open it in a browser)
+```
 
-1. Install and sign in
+`tools/host.cjs` is a local stand-in for the Forge runtime: it gives the same resolvers a
+storage and a Jira comment endpoint. The panel component, the resolvers and the evaluation
+are the files that deploy; only `@forge/bridge` is replaced.
+
+### The MCP surface, for real
+
+```
+node tools/mcp-server.cjs        # MCP server over stdio (JSON-RPC 2.0, MCP 2025-06-18)
+node tools/mcp-client.cjs        # a client that records the request, three quotes,
+                                 # evaluates them and posts the comparison
+node tools/mcp-client.cjs --pretty
+```
+
+The tool list is read from `manifest.yml`, so the local server cannot advertise tools the
+Forge app does not expose.
+
+## Tests
+
+```
+npm test
+```
+
+52 tests, no Atlassian account needed:
+
+- `tests/evaluate.test.js` — MOQ quantity, landed cost, missing cost → `null`, lateness,
+  budget exception, past declines, ranking, labels
+- `tests/format.test.js` — the comment is validated against Atlassian's own ADF JSON
+  schema (`@atlaskit/adf-schema`, draft-04); table rows are never ragged; no `NaN`,
+  `undefined` or `[object Object]` can reach the issue
+- `tests/actions.test.js` — request/quote storage, validation refusals, ADF comment,
+  decision recorded per part number, the sample data keeps the same story on any date
+- `tests/manifest.test.js` — module keys, action→function→export wiring, `rovo:agent` and
+  `rovo:mcp` limits, `app.rovo` metadata limits, resource files exist, **the panel imports
+  only components that UI Kit 2 actually exports**, and no secret or email is committed
+- `tests/mcp.test.js` — a real MCP client over stdio: initialise, tools/list, tools/call,
+  error responses
+
+## Deploy it (the part that needs your Atlassian account)
+
+A judge needs an installation link, and the link exists only after a production deploy.
 
 ```
 npm install -g @forge/cli
-forge login
-```
-
-2. Create the app from the UI Kit template (this generates the correct build config)
-
-```
-forge create
-# name: bid-desk
-# template: UI Kit
-```
-
-3. Copy this repository's files over the generated app
-
-```
-cp manifest.yml  <scaffold>/
-cp -r src       <scaffold>/
-```
-
-4. Install the runtime dependencies
-
-```
-cd <scaffold>
-npm install @forge/resolver @forge/api @forge/bridge @forge/react react
-```
-
-5. Set your own app id. `manifest.yml` ships with a placeholder id; `forge register`
-   creates the real one, or copy the `app.id` that `forge create` generated.
-
-6. Deploy to production and install on a site
-
-```
+forge login                                    # your Atlassian account
+forge register bid-desk                        # writes the real app.id into manifest.yml
 forge deploy -e production
 forge install --upgrade --site <your-site>.atlassian.net --product Jira
 ```
 
-7. Turn on sharing for the judges (developer console → your app → Distribution → Sharing)
+Then turn on sharing so the judges can install it: developer console → your app →
+**Distribution → Sharing**.
 
-8. Optional, for the MCP demo: Atlassian Administration → Apps → your site → Connected
-   apps → Bid Desk → enable the tools, then add
-   `https://mcp.atlassian.com/forge/<appId>` as a remote MCP server in Claude Code.
+For the MCP bonus, a site admin also enables the tools: Atlassian Administration → Apps →
+your site → **Connected apps** → Bid Desk → enable the six tools. The endpoint is
+`https://mcp.atlassian.com/forge/<appId>`.
 
-Full detail, including the exact permissions and the judge-side setup, is in
-`docs/setup.md`.
+Detail, including what to check before recording the demo, is in `docs/setup.md`.
 
 ## Repository layout
 
 ```
-manifest.yml                 modules: issue panel, 5 actions, MCP server, Rovo agent
-src/core/fixtures.json       demo request, quotes and past decisions
-src/core/evaluate.js         the comparison and verdict logic (pure, no Forge calls)
-src/core/format.js           comment text and ADF conversion
-src/actions.js               the five action handlers
-src/index.js                 issue panel resolvers
-src/ui/index.jsx             UI Kit 2 issue panel
-src/prompt.md                Rovo agent prompt
-docs/setup.md                deploy, install, sharing, MCP exposure
-docs/architecture.md         how the pieces connect, and what is not built
-docs/submission-devpost.md   submission text, field by field
-docs/demo-script.md          4-minute video, shot by shot
-docs/judging-map.md          each judging criterion against what the submission shows
-tools/simulate.py            runs the evaluation outside Jira
+manifest.yml                  issue panel, six actions, one MCP server, one Rovo agent
+src/core/evaluate.js          the comparison and the verdict (pure, no Forge calls)
+src/core/format.js            plain text and ADF comment
+src/core/fixtures.json        the recorded demo request and past decisions
+src/actions.js                the six action handlers, and the storage they use
+src/index.js                  the panel resolvers
+src/ui/index.jsx              UI Kit 2 issue panel
+resource/agent/prompts/       the Rovo agent prompt
+tools/host.cjs                local Forge runtime (storage + comment endpoint)
+tools/render-panel.cjs        renders the panel component in Node
+tools/ui-paint.cjs            paints the ForgeDoc the component produces
+tools/mcp-server.cjs          MCP server over stdio
+tools/mcp-client.cjs          scripted MCP session
+tools/simulate.cjs            the whole evaluation on the demo data, one command
+docs/                         architecture, setup, judging map, submission text, demo script
 ```
 
-## Scope and honesty
+## Scope, honestly
 
-This is a working app, not a slide. What it does not do, and the submission says so:
+- Quote intake is manual, or through `add-supplier-quote`. There is no email or PDF parser
+  in this version.
+- Past decisions are stored per part number in Forge storage. There is no Teamwork Graph
+  integration, and the submission does not claim the Teamwork Graph bonus.
+- One currency per request. No FX conversion, no price history, no supplier scorecards.
+- The panel needs a Forge deploy; the Rovo agent is invisible on sites where Rovo is off.
 
-- Quote ingestion is manual or through `add_supplier_quote`. There is no email or PDF
-  parser in this version.
-- Past decisions are stored per part number in Forge storage. Teamwork Graph
-  integration is not implemented; the app does not claim it.
-- Currency handling is single-currency per request.
-- Prices are treated as given; there is no supplier price history or index.
-
-Licence: MIT.
+MIT licensed.

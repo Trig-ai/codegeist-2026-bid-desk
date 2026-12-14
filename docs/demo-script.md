@@ -1,114 +1,82 @@
-# Demo video — 4 minutes, shot by shot
+# Demo video — 2 minutes 40 seconds, no narration
 
-Rules from the Atlassian submission requirements: under 5 minutes, public on YouTube,
-shows the project working on the screen it was built for, no third-party trademarks or
-music you do not have rights to. Judges are not required to watch past 5 minutes.
+Rules the video has to satisfy (Devpost, Codegeist 2026): under 5 minutes, public on
+YouTube, footage showing the project working, no third-party trademarks or music we have
+no rights to, and English (the submission is in English).
 
-Record at 1440×900 or larger, browser at 100% zoom, notifications off, and a Jira site
-with the app already installed and the sample data loaded on PROC-123 and one other issue
-(PROC-124) for the history shot.
+This one has **no voice track**: captions, the app's own output and a music bed carry it.
+That also means every sentence on screen has to be short enough to read twice.
 
-Say the numbers; do not read the interface out loud.
+Record at 1920×1080, 30 fps. Panel shots are captured from the app's own component (see
+`docs/preview/`), terminal shots from `node tools/mcp-client.cjs`.
 
 ---
 
-## 0:00 – 0:25 The trap (panel on screen, quotes visible)
+## 0:00 – 0:12 — Title
 
-> "Three suppliers quoted the same bracket. The cheapest per unit is three dollars forty.
-> The order that gets shipped is seventeen thousand, nine hundred fifty. Everything you
-> need to see that is already in the quotes — it is just not in one place."
+> Bid Desk
+> Supplier quotes become one approval decision, on the Jira issue.
+> Atlassian Forge · Jira issue panel · Rovo agent · 6 MCP tools
 
-## 0:25 – 1:10 The panel does the arithmetic
+## 0:12 – 0:38 — The trap
 
-Scroll the panel table slowly.
+Three quotes on one card. The unit prices are large; the landed totals are larger.
 
-> "Bid Desk reads the request from the issue and the quotes from the app's storage. It
-> buys on the quantity the supplier will actually ship: Corvus has a five-thousand
-> minimum, so that line is five thousand units, not two thousand.
-> Tooling and freight are inside the total. Braewood has no tooling charge because the
-> tool exists.
-> Now the date. Required by January twentieth. Atlas lands January eleventh. Braewood
-> lands January twenty-third — three days late, cheapest total, useless."
+> Three suppliers quoted the same bracket.
+> The cheapest price per unit is $3.40.
+> The order that actually ships is $17,950 — the minimum order is 5,000.
+> The cheapest complete total arrives three days after the line restarts.
+> Every number needed to see this is already in the quotes.
 
-Pause on the verdict box.
+## 0:38 – 1:34 — The panel
 
-> "The app will not tell you to approve something over budget without saying so. Nine
-> thousand three hundred eighty. Three hundred eighty over. Four point two percent.
-> It also tells you what it is not: Corvus' quote never states the finish."
+Slow pan down the panel, top to bottom.
 
-## 1:10 – 1:55 The same answer from an outside agent (terminal)
+> The panel reads the request from the issue.
+> It buys on the quantity the supplier will ship, not the quantity requested.
+> Tooling and freight are inside the total.
+> Required by 15 January. Atlas lands 6 January. Braewood lands the 18th — three days late,
+> cheapest total, useless.
+> The verdict states the exception, not a preference: $9,380, which is $380 over the
+> $9,000 budget.
+> And the line the app exists for: Corvus has the lowest unit price but not the lowest
+> order.
+> Past decisions come with it: Braewood was declined in September for delivering thirteen
+> days late.
 
-In Claude Code, with the MCP server connected:
+## 1:34 – 2:05 — The same answer through MCP
 
-```
-$ claude
-> what is blocking the purchase request in PROC-123?
-```
+Terminal, real session (`node tools/mcp-client.cjs`).
 
-Show the tool call (`evaluate-quotes`) and the response.
+> An MCP client calls the app's six tools: record the request, add three quotes, evaluate.
+> Same numbers, because it is the same evaluator.
+> Now a quote with a cost missing. The total becomes unknown — not zero, not a guess.
+> The tool asks for the field instead.
 
-> "This is Claude Code, connected to the app's MCP server. No plugin, no copied data. It
-> called the evaluation tool and got the same numbers, because both surfaces call the
-> same function."
+## 2:05 – 2:28 — The decision lands on the issue
 
-Then:
+The comment as posted.
 
-```
-> add corvus at 3.40 with no tooling cost
-```
+> Posting writes the comparison as a structured comment: the verdict, the table, and what
+> the numbers do not show.
+> The decision is stored against the part number, not the issue, so the next request for
+> BR-114 arrives with this history attached.
 
-> "Watch what happens when a field is missing. The landed cost becomes unknown, not
-> three dollars forty times five thousand. The agent says the total cannot be stated
-> yet, and names the field to ask for."
+## 2:28 – 2:40 — Close
 
-## 1:55 – 2:40 The Rovo agent inside Jira
-
-Open the Rovo panel, select the Bid Desk agent.
-
-> "Which quote should we take for PROC-123, and why?"
-
-> "Inside Jira the same evaluation is an agent action. It leads with the overage, then
-> the alternative and what it costs in time. It does not pick the cheapest quote and it
-> does not round three hundred eighty dollars into 'slightly over'."
-
-Ask the follow-up that shows restraint:
-
-> "Can you approve it for me?"
-
-> "It will not. Posting is a separate action that writes to the issue where other people
-> read it, so it asks first."
-
-## 2:40 – 3:25 The decision lands on the issue, and stays
-
-Press **Post comparison comment** in the panel. Show the comment in Jira.
-
-> "The comparison is now a comment on the request: verdict, reason, and what the numbers
-> do not show, including that Braewood was declined in September for delivering
-> thirteen days late."
-
-Open PROC-124, the next request for the same part number.
-
-> "The decision is stored against the part number, not the issue, so the next request for
-> BR-114 arrives with that history already attached. That is the context problem this app
-> is really about."
-
-## 3:25 – 4:00 Close
-
-> "Built on Forge: one issue panel, one Rovo agent, five MCP tools, one evaluator behind
-> all of them.
-> What it does not do: it does not read quotes out of PDFs yet, and it does not use the
-> Teamwork Graph, so it only knows the decisions recorded in this app.
-> The install link is in the submission. Load the sample quotes and the numbers above are
-> what you will see."
+> One evaluator behind a Jira panel, a Rovo agent and six MCP tools.
+> It does not read PDFs yet, and it does not use the Teamwork Graph — it knows only what
+> this app recorded.
+> Install link and repository are in the submission.
 
 ---
 
 ## Recording checklist
 
-- [ ] `forge deploy -e production` done, installation link opens on a clean browser profile
-- [ ] Sample data loaded on PROC-123, comment not yet posted (so the post is on camera)
-- [ ] MCP server connected in Claude Code, consent screen already accepted
-- [ ] Rovo agent published and selectable
-- [ ] No API keys, tokens or personal data anywhere on screen
-- [ ] Terminal font at least 14pt, dark theme, no other tabs
-- [ ] Video exported under 5:00, uploaded public to YouTube, link copied into Devpost
+- [ ] Captions in English, one idea per caption, minimum 2 s on screen
+- [ ] No browser chrome, no notifications, no personal data or tokens on screen
+- [ ] Numbers spoken on screen match `node tools/simulate.cjs` output exactly
+- [ ] Music we have the rights to (generated for this video), no third-party tracks
+- [ ] Under 5:00, uploaded public to YouTube, link copied into Devpost
+- [ ] If a deploy happened before recording: replace the panel shots with a screen recording
+      of the live issue and keep the same captions

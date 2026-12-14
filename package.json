@@ -1,0 +1,22 @@
+{
+  "name": "bid-desk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bid Desk - Jira Forge app that turns supplier quotes into an approval-ready decision",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "ajv-draft-04": "^1.0.0"
+  }
+}

@@ -1,203 +1,344 @@
 'use strict';
 
-const { storage, api, route } = require('@forge/api');
-const { evaluate } = require('./core/evaluate');
+const { evaluate, addDays } = require('./core/evaluate');
 const { toAdf, toPlainText } = require('./core/format');
 const fixtures = require('./core/fixtures.json');
+
+// The five Rovo/MCP actions and the storage they read, written as a factory so the
+// same handlers run in three places: inside Forge (the default dependencies below),
+// in tests, and in tools/mcp-server.mjs which exposes them over the MCP protocol
+// without needing a deployed app.
+//
+// storage: { get(key), set(key, value) }   commenter: { postComment(issueKey, adf) }
 
 const requestKey = (issueKey) => 'request:' + issueKey;
 const quotesKey = (issueKey) => 'quotes:' + issueKey;
 const decisionKey = (partNumber) => 'decision:' + partNumber;
 
 // Action functions are called with { payload } by Rovo/MCP; keep the shape tolerant
-// so the same handlers work when invoked from the UI resolver code during testing.
+// so the same handlers work when invoked from the UI resolver during local testing.
 function readPayload(req) {
   if (!req) return {};
-  return req.payload && typeof req.payload === 'object' ? req.payload : req;
+  if (req.payload && typeof req.payload === 'object') return req.payload;
+  return req;
 }
 
-async function loadRequest(issueKey) {
-  return (await storage.get(requestKey(issueKey))) || null;
+function toNumber(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : NaN;
 }
 
-async function loadQuotes(issueKey) {
-  return (await storage.get(quotesKey(issueKey))) || [];
-}
+function createHandlers(deps) {
+  const storage = deps.storage;
+  const commenter = deps.commenter;
 
-async function loadDecisions(partNumber) {
-  if (!partNumber) return [];
-  return (await storage.get(decisionKey(partNumber))) || [];
-}
-
-async function evaluateIssue(issueKey) {
-  const request = await loadRequest(issueKey);
-  if (!request) {
-    return { status: 'no_request', detail: 'No purchase request recorded on ' + issueKey + '.' };
+  async function loadRequest(issueKey) {
+    return (await storage.get(requestKey(issueKey))) || null;
   }
-  const quotes = await loadQuotes(issueKey);
-  const decisions = await loadDecisions(request.partNumber);
-  return evaluate(request, quotes, decisions);
-}
+  async function loadQuotes(issueKey) {
+    return (await storage.get(quotesKey(issueKey))) || [];
+  }
+  async function loadDecisions(partNumber) {
+    if (!partNumber) return [];
+    return (await storage.get(decisionKey(partNumber))) || [];
+  }
 
-// --- actions -------------------------------------------------------------
+  async function evaluateIssue(issueKey) {
+    const request = await loadRequest(issueKey);
+    if (!request) {
+      return { status: 'no_request', detail: 'No purchase request recorded on ' + issueKey + '.' };
+    }
+    const quotes = await loadQuotes(issueKey);
+    const decisions = await loadDecisions(request.partNumber);
+    return evaluate(request, quotes, decisions);
+  }
 
-exports.getPurchaseRequest = async (req) => {
-  const { issueKey } = readPayload(req);
-  if (!issueKey) return { ok: false, error: 'issueKey is required' };
-  const request = await loadRequest(issueKey);
-  if (!request) {
+  const handlers = {};
+
+  handlers.getPurchaseRequest = async (req) => {
+    const { issueKey } = readPayload(req);
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    const request = await loadRequest(issueKey);
+    if (!request) {
+      return {
+        ok: true,
+        issueKey,
+        found: false,
+        hint: 'No purchase request is recorded yet. Record the request, then add supplier quotes.'
+      };
+    }
+    const quotes = await loadQuotes(issueKey);
+    const decisions = await loadDecisions(request.partNumber);
     return {
       ok: true,
       issueKey,
-      found: false,
-      hint: 'No purchase request is recorded yet. Add the request, then record supplier quotes.'
+      found: true,
+      request,
+      quoteCount: quotes.length,
+      pastDecisionCount: decisions.length
     };
-  }
-  const quotes = await loadQuotes(issueKey);
-  const decisions = await loadDecisions(request.partNumber);
-  return {
-    ok: true,
-    issueKey,
-    found: true,
-    request,
-    quoteCount: quotes.length,
-    pastDecisionCount: decisions.length
   };
-};
 
-exports.listSupplierQuotes = async (req) => {
-  const { issueKey } = readPayload(req);
-  if (!issueKey) return { ok: false, error: 'issueKey is required' };
-  const request = await loadRequest(issueKey);
-  const quotes = await loadQuotes(issueKey);
-  return {
-    ok: true,
-    issueKey,
-    currency: request ? request.currency : null,
-    quotes
+  handlers.listSupplierQuotes = async (req) => {
+    const { issueKey } = readPayload(req);
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    const request = await loadRequest(issueKey);
+    const quotes = await loadQuotes(issueKey);
+    return { ok: true, issueKey, currency: request ? request.currency : null, quotes };
   };
-};
 
-exports.addSupplierQuote = async (req) => {
-  const payload = readPayload(req);
-  const { issueKey, vendor } = payload;
-  if (!issueKey) return { ok: false, error: 'issueKey is required' };
-  if (!vendor) return { ok: false, error: 'vendor is required' };
-  if (payload.unitPrice === undefined || payload.unitPrice === null) {
-    return { ok: false, error: 'unitPrice is required. Do not estimate it.' };
-  }
-  const request = await loadRequest(issueKey);
-  if (!request) return { ok: false, error: 'No purchase request recorded on ' + issueKey };
-
-  const toNumber = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
-  const quote = {
-    vendor: String(vendor),
-    unitPrice: toNumber(payload.unitPrice),
-    moq: toNumber(payload.moq),
-    tooling: toNumber(payload.tooling),
-    freight: toNumber(payload.freight),
-    leadDays: toNumber(payload.leadDays),
-    finish: payload.finish ? String(payload.finish) : null,
-    receivedAt: new Date().toISOString().slice(0, 10)
-  };
-  if (Number.isNaN(quote.unitPrice)) {
-    return { ok: false, error: 'unitPrice must be a number' };
-  }
-
-  const quotes = await loadQuotes(issueKey);
-  const next = quotes.filter((q) => q.vendor !== quote.vendor).concat([quote]);
-  await storage.set(quotesKey(issueKey), next);
-  return {
-    ok: true,
-    issueKey,
-    saved: quote,
-    quoteCount: next.length,
-    note: 'Recorded. Run evaluate-quotes before recommending a supplier.'
-  };
-};
-
-exports.evaluateQuotes = async (req) => {
-  const { issueKey } = readPayload(req);
-  if (!issueKey) return { ok: false, error: 'issueKey is required' };
-  const result = await evaluateIssue(issueKey);
-  if (result.status === 'no_request' || result.status === 'no_quotes') {
-    return { ok: true, issueKey, ...result };
-  }
-  return {
-    ok: true,
-    issueKey,
-    status: result.status,
-    verdict: result.verdict,
-    trap: result.trap,
-    ranking: result.ranking,
-    currency: result.currency,
-    rows: result.rows.map((r) => ({
-      vendor: r.vendor,
-      rank: r.rank,
-      unitPrice: r.unitPrice,
-      buyQty: r.buyQty,
-      landed: r.landed,
-      landedPerUnit: r.landedPerUnit,
-      promiseDate: r.promiseDate,
-      daysLate: r.daysLate,
-      overBudget: r.overBudget,
-      missing: r.missing,
-      flags: r.flags,
-      conflicts: r.conflicts
-    })),
-    plainText: toPlainText(result, issueKey)
-  };
-};
-
-exports.postRecommendation = async (req) => {
-  const { issueKey } = readPayload(req);
-  if (!issueKey) return { ok: false, error: 'issueKey is required' };
-  const result = await evaluateIssue(issueKey);
-  if (result.status === 'no_request' || result.status === 'no_quotes') {
-    return { ok: false, error: result.detail };
-  }
-
-  const body = toAdf(result, issueKey);
-  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body })
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    return { ok: false, error: 'Jira rejected the comment', status: res.status, detail: data };
-  }
-
-  const request = await loadRequest(issueKey);
-  if (request && request.partNumber && result.verdict.vendor) {
-    const existing = await loadDecisions(request.partNumber);
-    const entry = {
-      partNumber: request.partNumber,
-      vendor: result.verdict.vendor,
+  handlers.upsertPurchaseRequest = async (req) => {
+    const p = readPayload(req);
+    const { issueKey } = p;
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    const quantity = toNumber(p.quantity);
+    if (quantity === null || Number.isNaN(quantity) || quantity <= 0) {
+      return { ok: false, error: 'quantity is required and must be a positive number' };
+    }
+    if (!p.requiredBy) return { ok: false, error: 'requiredBy is required (YYYY-MM-DD)' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.requiredBy))) {
+      return { ok: false, error: 'requiredBy must be YYYY-MM-DD' };
+    }
+    const budget = toNumber(p.budget);
+    const existing = await loadRequest(issueKey);
+    const request = {
       issueKey,
-      date: new Date().toISOString().slice(0, 10),
-      outcome: 'proposed',
-      reason: result.verdict.headline
+      partNumber: p.partNumber ? String(p.partNumber) : existing ? existing.partNumber : null,
+      partName: p.partName ? String(p.partName) : existing ? existing.partName : null,
+      quantity,
+      budget: budget === null || Number.isNaN(budget) ? null : budget,
+      currency: (p.currency ? String(p.currency) : existing ? existing.currency : 'USD') || 'USD',
+      requiredBy: String(p.requiredBy),
+      quoteDate: p.quoteDate ? String(p.quoteDate) : new Date().toISOString().slice(0, 10),
+      buyer: p.buyer ? String(p.buyer) : existing ? existing.buyer : null,
+      note: p.note ? String(p.note) : existing ? existing.note : null
     };
-    await storage.set(decisionKey(request.partNumber), existing.concat([entry]).slice(-50));
-  }
-
-  return {
-    ok: true,
-    issueKey,
-    commentId: data.id || null,
-    posted: result.verdict.headline,
-    recorded: request ? request.partNumber : null
+    await storage.set(requestKey(issueKey), request);
+    return { ok: true, issueKey, request };
   };
+
+  handlers.addSupplierQuote = async (req) => {
+    const p = readPayload(req);
+    const { issueKey, vendor } = p;
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    if (!vendor) return { ok: false, error: 'vendor is required' };
+    if (p.unitPrice === undefined || p.unitPrice === null || p.unitPrice === '') {
+      return { ok: false, error: 'unitPrice is required. Do not estimate it.' };
+    }
+    const request = await loadRequest(issueKey);
+    if (!request) return { ok: false, error: 'No purchase request recorded on ' + issueKey };
+
+    const quote = {
+      vendor: String(vendor).trim(),
+      unitPrice: toNumber(p.unitPrice),
+      moq: toNumber(p.moq),
+      tooling: toNumber(p.tooling),
+      freight: toNumber(p.freight),
+      leadDays: toNumber(p.leadDays),
+      finish: p.finish ? String(p.finish) : null,
+      receivedAt: p.receivedAt ? String(p.receivedAt) : new Date().toISOString().slice(0, 10)
+    };
+    for (const key of ['unitPrice', 'moq', 'tooling', 'freight', 'leadDays']) {
+      if (Number.isNaN(quote[key])) return { ok: false, error: key + ' must be a number' };
+    }
+
+    const quotes = await loadQuotes(issueKey);
+    const next = quotes.filter((q) => String(q.vendor).toLowerCase() !== quote.vendor.toLowerCase()).concat([quote]);
+    await storage.set(quotesKey(issueKey), next);
+    return {
+      ok: true,
+      issueKey,
+      saved: quote,
+      quoteCount: next.length,
+      note: 'Recorded. Run evaluate-quotes before recommending a supplier.'
+    };
+  };
+
+  handlers.evaluateQuotes = async (req) => {
+    const { issueKey } = readPayload(req);
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    const result = await evaluateIssue(issueKey);
+    if (result.status === 'no_request' || result.status === 'no_quotes') {
+      return { ok: true, issueKey, status: result.status, detail: result.detail };
+    }
+    return {
+      ok: true,
+      issueKey,
+      status: result.status,
+      verdict: result.verdict,
+      trap: result.trap,
+      ranking: result.ranking,
+      currency: result.currency,
+      rows: result.rows.map((r) => ({
+        vendor: r.vendor,
+        rank: r.rank,
+        label: r.label,
+        unitPrice: r.unitPrice,
+        moq: r.moq,
+        buyQty: r.buyQty,
+        extended: r.extended,
+        tooling: r.tooling,
+        freight: r.freight,
+        landed: r.landed,
+        landedPerUnit: r.landedPerUnit,
+        promiseDate: r.promiseDate,
+        daysLate: r.daysLate,
+        overBudget: r.overBudget,
+        missing: r.missing,
+        flags: r.flags,
+        conflicts: r.conflicts,
+        history: r.history || []
+      })),
+      plainText: toPlainText(result, issueKey)
+    };
+  };
+
+  handlers.postRecommendation = async (req) => {
+    const { issueKey } = readPayload(req);
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    const result = await evaluateIssue(issueKey);
+    if (result.status === 'no_request' || result.status === 'no_quotes') {
+      return { ok: false, error: result.detail };
+    }
+
+    const posted = await commenter.postComment(issueKey, toAdf(result, issueKey));
+    if (!posted.ok) {
+      return { ok: false, error: 'Jira rejected the comment', status: posted.status, detail: posted.detail };
+    }
+
+    const request = await loadRequest(issueKey);
+    if (request && request.partNumber && result.verdict.vendor) {
+      const existing = await loadDecisions(request.partNumber);
+      const entry = {
+        partNumber: request.partNumber,
+        vendor: result.verdict.vendor,
+        issueKey,
+        date: new Date().toISOString().slice(0, 10),
+        outcome: 'proposed',
+        reason: result.verdict.headline
+      };
+      await storage.set(decisionKey(request.partNumber), existing.concat([entry]).slice(-50));
+    }
+
+    return {
+      ok: true,
+      issueKey,
+      commentId: posted.id || null,
+      posted: result.verdict.headline,
+      recorded: request ? request.partNumber : null
+    };
+  };
+
+  handlers.loadRequest = loadRequest;
+  handlers.loadQuotes = loadQuotes;
+  handlers.loadDecisions = loadDecisions;
+  handlers.evaluateIssue = evaluateIssue;
+
+  // Fills an issue with the recorded demo scenario. The dates are built from the day it
+  // runs, so the story stays true: quotes land now, the line needs parts 31 days out,
+  // and one supplier's 34-day lead time misses that date by three days.
+  handlers.seedDemo = async (issueKey, today) => {
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    const f = fixtures;
+    const quoteDate = today || new Date().toISOString().slice(0, 10);
+    await handlers.upsertPurchaseRequest({
+      issueKey,
+      partNumber: f.request.partNumber,
+      partName: f.request.partName,
+      quantity: f.request.quantity,
+      budget: f.request.budget,
+      currency: f.request.currency,
+      requiredBy: addDays(quoteDate, f.request.requiredByOffsetDays || 31),
+      quoteDate,
+      buyer: f.request.buyer,
+      note: f.request.note
+    });
+    for (const q of f.quotes) {
+      await handlers.addSupplierQuote(Object.assign({ receivedAt: quoteDate }, q, { issueKey }));
+    }
+    const byPart = {};
+    f.pastDecisions.forEach((d) => {
+      byPart[d.partNumber] = (byPart[d.partNumber] || []).concat([d]);
+    });
+    for (const part of Object.keys(byPart)) {
+      await storage.set(decisionKey(part), byPart[part]);
+    }
+    return { ok: true, issueKey, quoteDate };
+  };
+
+  handlers.clearIssue = async (issueKey) => {
+    if (!issueKey) return { ok: false, error: 'issueKey is required' };
+    if (storage.delete) {
+      await storage.delete(requestKey(issueKey));
+      await storage.delete(quotesKey(issueKey));
+    } else {
+      await storage.set(requestKey(issueKey), null);
+      await storage.set(quotesKey(issueKey), null);
+    }
+    return { ok: true, issueKey };
+  };
+  return handlers;
+}
+
+// --- defaults for the Forge runtime ---------------------------------------
+
+function forgeDeps() {
+  // Required lazily so this module can be imported by tests and tools that run
+  // outside Forge (where @forge/api has no host to talk to).
+  const forgeApi = require('@forge/api');
+  const { storage, api, route } = forgeApi;
+  return {
+    storage: {
+      get: (key) => storage.get(key),
+      set: (key, value) => storage.set(key, value)
+    },
+    commenter: {
+      postComment: async (issueKey, adf) => {
+        const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body: adf })
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, id: data && data.id, status: res.status, detail: data };
+      }
+    }
+  };
+}
+
+// The Forge runtime creates the handlers on first use, so importing this file in a
+// test or a local tool never touches @forge/api.
+let forgeHandlers = null;
+function handlers() {
+  if (!forgeHandlers) forgeHandlers = createHandlers(forgeDeps());
+  return forgeHandlers;
+}
+
+// Used by tools/host.mjs: run the same handlers against a local storage instead of
+// Forge storage, with no changes to src/index.js or the actions themselves.
+function configure(deps) {
+  forgeHandlers = createHandlers(deps);
+}
+
+module.exports = {
+  getPurchaseRequest: (req) => handlers().getPurchaseRequest(req),
+  listSupplierQuotes: (req) => handlers().listSupplierQuotes(req),
+  upsertPurchaseRequest: (req) => handlers().upsertPurchaseRequest(req),
+  addSupplierQuote: (req) => handlers().addSupplierQuote(req),
+  evaluateQuotes: (req) => handlers().evaluateQuotes(req),
+  postRecommendation: (req) => handlers().postRecommendation(req),
+  evaluateIssue: (issueKey) => handlers().evaluateIssue(issueKey),
+  loadRequest: (issueKey) => handlers().loadRequest(issueKey),
+  loadQuotes: (issueKey) => handlers().loadQuotes(issueKey),
+  loadDecisions: (partNumber) => handlers().loadDecisions(partNumber),
+  seedDemo: (issueKey, today) => handlers().seedDemo(issueKey, today),
+  clearIssue: (issueKey) => handlers().clearIssue(issueKey),
+  createHandlers,
+  configure,
+  forgeDeps,
+  requestKey,
+  quotesKey,
+  decisionKey,
+  fixtures
 };
-
-// --- shared with the panel resolvers ------------------------------------
-
-exports.loadRequest = loadRequest;
-exports.loadQuotes = loadQuotes;
-exports.loadDecisions = loadDecisions;
-exports.evaluateIssue = evaluateIssue;
-exports.quotesKey = quotesKey;
-exports.requestKey = requestKey;
-exports.decisionKey = decisionKey;
-exports.fixtures = fixtures;

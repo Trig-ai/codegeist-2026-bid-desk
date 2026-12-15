@@ -126,6 +126,11 @@ modules:
           type: string
           required: false
           description: Who is raising the request.
+        quoteDate:
+          title: Quote date
+          type: string
+          required: false
+          description: The date the quotes were collected, as YYYY-MM-DD. Defaults to today; lead times are counted from this date.
 
     - key: add-supplier-quote
       name: Add supplier quote

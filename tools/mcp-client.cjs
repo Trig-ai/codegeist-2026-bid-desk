@@ -13,6 +13,7 @@ const path = require('node:path');
 
 const SERVER = path.join(__dirname, 'mcp-server.cjs');
 const PRETTY = process.argv.includes('--pretty');
+const TRACE = process.argv.includes('--trace');
 const ISSUE = process.env.ISSUE_KEY || 'PROC-123';
 
 class Client {
@@ -86,6 +87,72 @@ function addDays(iso, days) {
   return new Date(date.getTime() + days * 86400000).toISOString().slice(0, 10);
 }
 
+// One line per protocol call, kept short so the session fits a 1080p screen.
+function wrap(text, width) {
+  const words = String(text).split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    if (line && (line + ' ' + word).length > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? line + ' ' + word : word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function trace(name, args, raw, response) {
+  let data = null;
+  try {
+    data = JSON.parse(raw);
+  } catch (error) {
+    data = null;
+  }
+  const label = 'call  ' + name.padEnd(24);
+  if (name === 'evaluate-quotes') {
+    console.log(label + ' verdict: ' + (data && data.verdict ? data.verdict.status : 'n/a'));
+    if (data && data.verdict) {
+      wrap(data.verdict.headline, 54).forEach((line) => console.log('      ' + line));
+      data.rows
+        .slice()
+        .sort((a, b) => (a.rank || 99) - (b.rank || 99))
+        .forEach((row) => {
+          console.log(
+            '      ' + row.rank + '. ' + row.vendor.padEnd(12) +
+            String(row.landed === null ? 'unknown' : '$' + Number(row.landed).toLocaleString('en-US')).padStart(8) +
+            '  ' + row.label
+          );
+        });
+    }
+    return;
+  }
+  if (response.result.isError) {
+    console.log(label + ' error: ' + (data && data.error));
+    return;
+  }
+  if (name === 'add-supplier-quote') {
+    const count = (data && data.quoteCount) || 0;
+    console.log(label + ' ' + (args.vendor || '') + ' (' + count + (count === 1 ? ' quote)' : ' quotes)')); 
+    return;
+  }
+  if (name === 'upsert-purchase-request') {
+    console.log(label + ' due ' + (data && data.request && data.request.requiredBy));
+    return;
+  }
+  if (name === 'post-recommendation') {
+    console.log(label + ' comment ' + (data && data.commentId) + ' · ' + (data && data.recorded));
+    return;
+  }
+  if (name === 'get-purchase-request') {
+    console.log(label + ' found: ' + (data && data.found));
+    return;
+  }
+  console.log(label + ' ok');
+}
+
 function adfToText(adf) {
   const textOf = (node) =>
     (node.content || []).map((c) => (c.type === 'text' ? c.text : textOf(c))).join('');
@@ -106,7 +173,7 @@ function adfToText(adf) {
 
 async function main() {
   const client = new Client();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = process.env.QUOTE_DATE || new Date().toISOString().slice(0, 10);
   const requiredBy = addDays(today, 31);
   try {
     const init = await client.request('initialize', {
@@ -114,13 +181,25 @@ async function main() {
       capabilities: {},
       clientInfo: { name: 'bid-desk-demo-client', version: '1.0.0' }
     });
-    if (!PRETTY) console.log(JSON.stringify(init.result.serverInfo));
+    if (TRACE) {
+      console.log(
+        'server  ' + init.result.serverInfo.name + ' ' + init.result.serverInfo.version +
+        '  ·  MCP ' + init.result.protocolVersion
+      );
+    } else if (!PRETTY) {
+      console.log(JSON.stringify(init.result.serverInfo));
+    }
 
     client.notify('notifications/initialized', {});
 
     const list = await client.request('tools/list', {});
     const names = list.result.tools.map((t) => t.name);
-    console.log('tools: ' + names.join(', '));
+    if (TRACE) {
+      console.log('tools ' + names.length);
+      wrap(names.join(', '), 52).forEach((line) => console.log('      ' + line));
+    } else {
+      console.log('tools: ' + names.join(', '));
+    }
 
     const calls = [
       ['get-purchase-request', { issueKey: ISSUE }],
@@ -132,19 +211,28 @@ async function main() {
         budget: 9000,
         currency: 'USD',
         requiredBy,
+        quoteDate: today,
         buyer: 'M. Okafor'
       }],
       ['add-supplier-quote', { issueKey: ISSUE, vendor: 'Atlas Metal', unitPrice: 3.9, moq: 2000, tooling: 1200, freight: 380, leadDays: 22, finish: 'anodized' }],
       ['add-supplier-quote', { issueKey: ISSUE, vendor: 'Braewood', unitPrice: 4.35, moq: 2000, tooling: 0, freight: 0, leadDays: 34, finish: 'anodized' }],
       ['add-supplier-quote', { issueKey: ISSUE, vendor: 'Corvus', unitPrice: 3.4, moq: 5000, tooling: 650, freight: 300, leadDays: 15 }],
       ['evaluate-quotes', { issueKey: ISSUE }],
+      // A fourth quote with no tooling or freight stated: the total must be unknown.
+      ['add-supplier-quote', { issueKey: ISSUE, vendor: 'Halgren', unitPrice: 3.1, moq: 2000, leadDays: 10, finish: 'raw' }],
+      ['evaluate-quotes', { issueKey: ISSUE }],
       ['post-recommendation', { issueKey: ISSUE }]
     ];
 
+    let lastEvaluation = null;
     for (const [name, args] of calls) {
       const result = await client.request('tools/call', { name, arguments: args });
-      console.log('\n> ' + name);
       const raw = result.result.content[0].text;
+      if (TRACE) {
+        trace(name, args, raw, result);
+        continue;
+      }
+      console.log('\n> ' + name);
       console.log(PRETTY ? summarise(name, result) : raw);
     }
 

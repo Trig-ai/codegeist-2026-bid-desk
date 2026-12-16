@@ -47,10 +47,18 @@ function money(currency, value) {
 }
 
 // One quote, turned into what the buyer would actually pay and when it would arrive.
+function isValidIsoDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const t = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === value;
+}
+
 function normaliseQuote(quote, request) {
   const missing = [];
+  const quoteDateValid = isValidIsoDate(request.quoteDate);
   if (isBlank(quote.unitPrice)) missing.push('unit price');
   if (isBlank(quote.leadDays)) missing.push('lead time');
+  else if (!quoteDateValid) missing.push('quote date');
   if (isBlank(quote.tooling)) missing.push('tooling cost');
   if (isBlank(quote.freight)) missing.push('freight cost');
   if (isBlank(quote.finish)) missing.push('finish');
@@ -71,7 +79,7 @@ function normaliseQuote(quote, request) {
   const budget = num(request.budget);
 
   const leadDays = num(quote.leadDays);
-  const promiseDate = leadDays === null ? null : addDays(request.quoteDate, leadDays);
+  const promiseDate = leadDays === null || !quoteDateValid ? null : addDays(request.quoteDate, leadDays);
   const daysLate =
     promiseDate && request.requiredBy ? daysBetween(request.requiredBy, promiseDate) : null;
 
@@ -313,6 +321,8 @@ function pickClean(best, request, clean) {
         : 'Lowest landed cost among quotes that meet the required date and state every cost.'
     };
   }
+  const pct =
+    Number(request.budget) > 0 ? ' (' + ((over / Number(request.budget)) * 100).toFixed(1) + '%)' : '';
   return {
     status: 'budget_exception',
     vendor: best.vendor,
@@ -321,9 +331,11 @@ function pickClean(best, request, clean) {
     headline:
       'Approve ' + best.vendor + ' at ' + money(request.currency, best.landed) + ', which is ' +
       money(request.currency, over) + ' over the ' + money(request.currency, request.budget) +
-      ' budget (' + ((over / Number(request.budget)) * 100).toFixed(1) + '%).',
+      ' budget' + pct + '.',
     reasoning:
-      'It is the only quote that meets ' + request.requiredBy +
+      (clean.length === 1
+        ? 'It is the only quote that meets '
+        : 'It is the cheapest of ' + clean.length + ' quotes that meet ') + request.requiredBy +
       ' with every cost stated. The decision is a budget exception, not a cheaper supplier.'
   };
 }
@@ -342,15 +354,20 @@ function pickWithGaps(best, request) {
 }
 
 function pickLate(best, request) {
+  const timing = best.daysLate === null
+    ? 'Lead times cannot be counted because the request has no valid quote date.'
+    : 'Every quote misses ' + request.requiredBy + '.';
+  const arrival = best.daysLate === null
+    ? ''
+    : ', arriving ' + best.promiseDate + ' (' + best.daysLate + ' days late)';
   return {
     status: 'schedule_conflict',
     vendor: best.vendor,
     landed: best.landed,
     daysLate: best.daysLate,
     headline:
-      'Every quote misses ' + request.requiredBy + '. The cheapest is ' + best.vendor +
-      ' at ' + money(request.currency, best.landed) + ', arriving ' + best.promiseDate +
-      ' (' + best.daysLate + ' days late).',
+      timing + ' The cheapest is ' + best.vendor +
+      ' at ' + money(request.currency, best.landed) + arrival + '.',
     reasoning:
       'Nothing can meet the date as quoted. Either move the required date or ask the supplier to expedite.'
   };

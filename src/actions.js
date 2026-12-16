@@ -4,7 +4,7 @@ const { evaluate, addDays } = require('./core/evaluate');
 const { toAdf, toPlainText } = require('./core/format');
 const fixtures = require('./core/fixtures.json');
 
-// The five Rovo/MCP actions and the storage they read, written as a factory so the
+// The six Rovo/MCP actions and the storage they read, written as a factory so the
 // same handlers run in three places: inside Forge (the default dependencies below),
 // in tests, and in tools/mcp-server.mjs which exposes them over the MCP protocol
 // without needing a deployed app.
@@ -27,6 +27,12 @@ function toNumber(value) {
   if (value === undefined || value === null || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : NaN;
+}
+
+function isIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+  const t = new Date(String(value) + 'T00:00:00Z');
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === String(value);
 }
 
 function createHandlers(deps) {
@@ -93,12 +99,15 @@ function createHandlers(deps) {
     const { issueKey } = p;
     if (!issueKey) return { ok: false, error: 'issueKey is required' };
     const quantity = toNumber(p.quantity);
-    if (quantity === null || Number.isNaN(quantity) || quantity <= 0) {
-      return { ok: false, error: 'quantity is required and must be a positive number' };
+    if (quantity === null || Number.isNaN(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
+      return { ok: false, error: 'quantity is required and must be a positive whole number' };
     }
     if (!p.requiredBy) return { ok: false, error: 'requiredBy is required (YYYY-MM-DD)' };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.requiredBy))) {
-      return { ok: false, error: 'requiredBy must be YYYY-MM-DD' };
+    if (!isIsoDate(p.requiredBy)) {
+      return { ok: false, error: 'requiredBy must be a real date in YYYY-MM-DD' };
+    }
+    if (p.quoteDate && !isIsoDate(p.quoteDate)) {
+      return { ok: false, error: 'quoteDate must be a real date in YYYY-MM-DD' };
     }
     const budget = toNumber(p.budget);
     const existing = await loadRequest(issueKey);
@@ -141,6 +150,7 @@ function createHandlers(deps) {
     };
     for (const key of ['unitPrice', 'moq', 'tooling', 'freight', 'leadDays']) {
       if (Number.isNaN(quote[key])) return { ok: false, error: key + ' must be a number' };
+      if (quote[key] !== null && quote[key] < 0) return { ok: false, error: key + ' cannot be negative' };
     }
 
     const quotes = await loadQuotes(issueKey);

@@ -111,6 +111,24 @@ test('a budget is optional and does not produce NaN', () => {
   assert.doesNotMatch(JSON.stringify(r), /NaN|Infinity/);
 });
 
+test('a zero budget is an over-budget verdict, never Infinity%', () => {
+  const request = Object.assign({}, fixtures.request, { budget: 0 });
+  const r = evaluate(request, fixtures.quotes, []);
+  assert.equal(r.status, 'budget_exception');
+  assert.match(r.verdict.headline, /over the \$0 budget\./);
+  assert.doesNotMatch(JSON.stringify(r), /NaN|Infinity/);
+});
+
+test('a missing or invalid quote date is named, not printed as null', () => {
+  for (const quoteDate of [undefined, 'not-a-date', '2026-13-40']) {
+    const request = Object.assign({}, fixtures.request, { quoteDate });
+    const r = evaluate(request, fixtures.quotes, []);
+    assert.deepEqual(row(r, 'Atlas Metal').missing, ['quote date'], String(quoteDate));
+    assert.match(r.verdict.headline, /no valid quote date/);
+    assert.doesNotMatch(r.verdict.headline, /null|NaN|undefined/);
+  }
+});
+
 test('date arithmetic is UTC and exact', () => {
   assert.equal(addDays('2026-12-20', 22), '2027-01-11');
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');

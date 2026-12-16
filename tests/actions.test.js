@@ -75,6 +75,30 @@ test('a quote for a different supplier adds, the same supplier replaces', async 
   assert.equal(listed.quotes[0].vendor, 'atlas metal');
 });
 
+test('an impossible calendar date and a fractional quantity are refused', async () => {
+  const { handlers } = harness();
+  const badRequired = await handlers.upsertPurchaseRequest({ issueKey: 'PROC-1', quantity: 10, requiredBy: '2026-13-45' });
+  assert.equal(badRequired.ok, false);
+  assert.match(badRequired.error, /YYYY-MM-DD/);
+  const badQuoteDate = await handlers.upsertPurchaseRequest({ issueKey: 'PROC-1', quantity: 10, requiredBy: '2027-01-20', quoteDate: '2026-02-30' });
+  assert.equal(badQuoteDate.ok, false);
+  assert.match(badQuoteDate.error, /quoteDate/);
+  const fractional = await handlers.upsertPurchaseRequest({ issueKey: 'PROC-1', quantity: 10.5, requiredBy: '2027-01-20' });
+  assert.equal(fractional.ok, false);
+  assert.match(fractional.error, /whole number/);
+});
+
+test('a negative cost or lead time is refused instead of stored', async () => {
+  const { handlers } = harness();
+  await handlers.upsertPurchaseRequest(request);
+  const res = await handlers.addSupplierQuote({ issueKey: 'PROC-123', vendor: 'Atlas Metal', unitPrice: -3.9 });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /unitPrice cannot be negative/);
+  const late = await handlers.addSupplierQuote({ issueKey: 'PROC-123', vendor: 'Atlas Metal', unitPrice: 3.9, leadDays: -2 });
+  assert.equal(late.ok, false);
+  assert.match(late.error, /leadDays cannot be negative/);
+});
+
 test('a quote cannot be recorded without a unit price', async () => {
   const { handlers } = harness();
   await handlers.upsertPurchaseRequest(request);

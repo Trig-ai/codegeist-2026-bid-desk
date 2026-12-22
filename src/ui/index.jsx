@@ -5,10 +5,11 @@ import ForgeReconciler, {
   Inline,
   Box,
   Text,
-  Heading,
   Button,
   ButtonGroup,
   Lozenge,
+  DynamicTable,
+  Strong,
   SectionMessage,
   Label,
   Textfield,
@@ -103,47 +104,51 @@ function Field({ id, label, value, onChange, placeholder, helper, type }) {
   );
 }
 
-function QuoteRow({ row, money }) {
-  const arrives = row.promiseDate
-    ? row.daysLate > 0
-      ? friendlyDate(row.promiseDate) + ' · ' + row.daysLate + ' day' + (row.daysLate === 1 ? '' : 's') + ' late'
-      : friendlyDate(row.promiseDate) + (row.daysLate === 0 ? ' · on the due date' : ' · ' + Math.abs(row.daysLate) + ' days early')
-    : 'lead time not stated';
+const HEAD = {
+  cells: [
+    { key: 'supplier', content: 'Supplier' },
+    { key: 'sum', content: 'What the order costs' },
+    { key: 'total', content: 'Total' },
+    { key: 'arrives', content: 'Arrives' },
+    { key: 'status', content: 'Status' }
+  ]
+};
 
+function daysFromDue(daysLate) {
+  if (daysLate === 0) return 'on the due date';
+  const n = Math.abs(daysLate);
+  return n + ' day' + (n === 1 ? '' : 's') + (daysLate > 0 ? ' late' : ' early');
+}
+
+function quoteCells(row, money) {
   const b = row.breakdown || {};
+  const unknown = b.landed === null || b.landed === undefined;
   const parts = [money(b.unitPrice) + ' × ' + Number(b.buyQty || 0).toLocaleString('en-US')];
   if (b.tooling) parts.push('+ ' + money(b.tooling) + ' tooling');
   if (b.freight) parts.push('+ ' + money(b.freight) + ' freight');
-  const equation =
-    parts.join(' ') +
-    (b.landed === null || b.landed === undefined
-      ? ' · ' + (b.missing && b.missing.length ? b.missing.join(' and ') + ' not stated' : 'total not stated')
-      : ' = ' + money(b.landed));
+  const missing = b.missing && b.missing.length ? b.missing.join(' and ') + ' not stated' : 'total not stated';
 
-  return (
-    <Stack space="space.050">
-      <Inline spread="space-between" alignBlock="center">
-        <Inline space="space.100" alignBlock="center">
-          <Text weight="bold">{row.rank + '.'}</Text>
-          <Text weight="bold">{row.vendor}</Text>
-        </Inline>
-        <Lozenge appearance={lozengeAppearance(row.label)}>{row.label}</Lozenge>
-      </Inline>
-      <Text size="small">{equation}</Text>
-      <Text size="small" color="color.text.subtle">
-        Arrives {arrives}
-      </Text>
-      {(row.notes || []).map((note) => (
-        <Text key={note} size="small" color="color.text.subtle">
-          {friendlyIn(note)}
-        </Text>
-      ))}
-      {(row.history || []).map((entry) => (
-        <Text key={entry} size="small" color="color.text.subtle">
-          This part before: {friendlyIn(entry)}
-        </Text>
-      ))}
-    </Stack>
+  return [
+    { key: 'supplier', content: <Text weight="bold">{row.vendor}</Text> },
+    { key: 'sum', content: <Text>{parts.join(' ') + (unknown ? ', ' + missing : '')}</Text> },
+    { key: 'total', content: <Text weight="bold">{unknown ? 'Unknown' : money(b.landed)}</Text> },
+    {
+      key: 'arrives',
+      content: (
+        <Text>{row.promiseDate ? friendlyDate(row.promiseDate) + ', ' + daysFromDue(row.daysLate) : 'Lead time not stated'}</Text>
+      )
+    },
+    { key: 'status', content: <Lozenge appearance={lozengeAppearance(row.label)}>{row.label}</Lozenge> }
+  ];
+}
+
+// One line per fact, each starting with the supplier it is about.
+function supplierNotes(rows) {
+  return rows.flatMap((row) =>
+    [...(row.notes || []), ...(row.history || [])].map((text) => {
+      const line = friendlyIn(text);
+      return { vendor: row.vendor, text: line.startsWith(row.vendor) ? line.slice(row.vendor.length) : ': ' + line };
+    })
   );
 }
 
@@ -231,13 +236,6 @@ function App() {
   if (data.empty) {
     return (
       <Stack space="space.200">
-        <Stack space="space.050">
-          <Heading size="small">Bid Desk</Heading>
-          <Text size="small" color="color.text.subtle">
-            Supplier quotes become one approval-ready decision on this issue.
-          </Text>
-        </Stack>
-
         {error && !showSetup ? <ErrorMessage>{error}</ErrorMessage> : null}
 
         {showSetup ? (
@@ -296,13 +294,6 @@ function App() {
 
   return (
     <Stack space="space.200">
-      <Stack space="space.050">
-        <Heading size="small">Bid Desk</Heading>
-        <Text size="small" color="color.text.subtle">
-          Supplier quotes become one approval-ready decision on this issue.
-        </Text>
-      </Stack>
-
       {data.request ? (
         <Stack space="space.025">
           <Text weight="medium">
@@ -326,10 +317,19 @@ function App() {
       ) : null}
 
       {(data.rows || []).length > 0 ? (
-        <Stack space="space.200">
-          {(data.rows || []).map((row) => (
-            <QuoteRow key={row.vendor} row={row} money={money} />
-          ))}
+        <Stack space="space.150">
+          <DynamicTable
+            head={HEAD}
+            rows={data.rows.map((row) => ({ key: row.vendor, cells: quoteCells(row, money) }))}
+          />
+          <Stack space="space.050">
+            {supplierNotes(data.rows).map((note) => (
+              <Text key={note.vendor + note.text} size="small">
+                <Strong>{note.vendor}</Strong>
+                {note.text}
+              </Text>
+            ))}
+          </Stack>
         </Stack>
       ) : (
         <Text size="small" color="color.text.subtle">

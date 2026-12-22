@@ -153,5 +153,5 @@ test('every row carries a label a buyer can read at a glance', () => {
   const r = demo();
   assert.equal(row(r, 'Atlas Metal').label, 'Over budget');
   assert.equal(row(r, 'Braewood').label, '3 days late');
-  assert.equal(row(r, 'Corvus').label, 'Missing finish');
+  assert.equal(row(r, 'Corvus').label, '$8,950 over');
 });

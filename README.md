@@ -106,7 +106,7 @@ in memory, and the styling approximates Jira.
 npm test
 ```
 
-72 tests, no Atlassian account needed:
+74 tests, no Atlassian account needed:
 
 - `tests/evaluate.test.js` — MOQ quantity, landed cost, missing cost → `null`, lateness,
   budget exception, past declines, ranking, labels

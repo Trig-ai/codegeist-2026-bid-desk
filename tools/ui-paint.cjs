@@ -71,7 +71,9 @@ function paintText(node) {
     .map((child) =>
       child.type === 'String'
         ? esc((child.props && child.props.text) || '')
-        : paintText(child)
+        : child.type === 'Strong'
+          ? paint(child)
+          : paintText(child)
     )
     .join('');
   return `<span style="font-size:${size};font-weight:${weight};color:${color};line-height:${
@@ -171,6 +173,23 @@ function paint(node) {
       return `<div data-field="${esc(node.key || '')}" data-value="${esc(props.value || '')}" data-hint="${esc(props.placeholder || '')}" style="height:32px;border:1px solid #8590A2;border-radius:3px;padding:0 8px;display:flex;align-items:center;font-size:14px;color:${
         props.value ? '#172B4D' : '#8993A4'
       }">${esc(props.value || props.placeholder || '')}</div>`;
+
+    case 'Strong':
+      return `<strong>${esc(textOf(node))}</strong>`;
+
+    // DynamicTable reaches the host as head and rows wrappers holding Cells.
+    case 'DynamicTable': {
+      const part = (name) => (kids.find((k) => k.props && k.props.name === name) || { children: [] }).children;
+      const cells = (list, tag, style) =>
+        list.map((cell) => `<${tag} style="text-align:left;padding:8px 12px 8px 0;${style}">${(cell.children || []).map(paint).join('')}</${tag}>`).join('');
+      return `<table style="border-collapse:collapse;width:100%"><thead><tr style="border-bottom:2px solid #DCDFE4">${cells(
+        part('head'),
+        'th',
+        'font-size:12px;font-weight:600;color:#505258'
+      )}</tr></thead><tbody>${part('rows')
+        .map((row) => `<tr style="border-bottom:1px solid #DCDFE4">${cells(row.children || [], 'td', 'vertical-align:middle')}</tr>`)
+        .join('')}</tbody></table>`;
+    }
 
     case 'Spinner':
       return '<span style="display:inline-block;width:12px;height:12px;border:2px solid #DFE1E6;border-top-color:#0052CC;border-radius:50%"></span>';

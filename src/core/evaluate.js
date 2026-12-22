@@ -286,8 +286,8 @@ function labelFor(row, verdict, currency, request) {
   }
   if (row.landed === null) return 'Unpriced';
   if (row.daysLate !== null && row.daysLate > 0) return row.daysLate + (row.daysLate === 1 ? ' day late' : ' days late');
-  if (row.missing.length > 0) return 'Missing ' + row.missing[0];
   if (row.overBudget !== null && row.overBudget > 0) return money(currency, row.overBudget) + ' over';
+  if (row.missing.length > 0) return 'Missing ' + row.missing[0];
   return 'Alternative';
 }
 

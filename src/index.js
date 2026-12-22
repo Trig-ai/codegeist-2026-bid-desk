@@ -70,16 +70,22 @@ function panelView(issueKey, result) {
         overBudget: r.overBudget,
         missing: r.missing,
         breakdown: breakdown(r),
-        // A missed date is already on the "Arrives" line, so it is not repeated here.
+        // The table already shows a missed date, the overage and missing costs, so the
+        // notes carry only what it cannot: the forced quantity, unstated details, history.
         notes: (r.flags || [])
-          .filter((f) => f.code !== 'missing_fields' && f.code !== 'late')
+          .filter((f) => !['missing_fields', 'late', 'over_budget'].includes(f.code))
           .map((f) => f.text)
+          .concat(
+            (r.missing || [])
+              .filter((field) => !['unit price', 'tooling cost', 'freight cost', 'lead time'].includes(field))
+              .map((field) => 'The quote does not state the ' + field + '.')
+          )
           .concat((r.conflicts || []).map((c) => c.text)),
         // Only the decisions that are not already in notes: an approval is context,
         // a decline has just been quoted above.
         history: (r.history || [])
           .filter((h) => h.outcome !== 'declined')
-          .map((h) => h.date + ' · ' + h.outcome + ' · ' + h.reason)
+          .map((h) => h.outcome.charAt(0).toUpperCase() + h.outcome.slice(1) + ' for this part on ' + h.date + '. ' + h.reason)
       })),
     verdict: result.verdict,
     trap: result.trap ? result.trap.text : null,

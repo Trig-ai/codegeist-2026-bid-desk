@@ -93,7 +93,7 @@ test('an approval from an earlier request is shown as context', async () => {
   const view = await call('getPanelData', { issueKey: 'PROC-1' });
   const atlas = view.rows.find((r) => r.vendor === 'Atlas Metal');
   assert.equal(atlas.history.length, 1);
-  assert.match(atlas.history[0], /approved/);
+  assert.match(atlas.history[0], /^Approved for this part on 2026-10-02\. /);
 });
 
 test('posting returns what appeared on the issue', async () => {
@@ -154,4 +154,36 @@ test('the panel knows sample data from a request somebody typed in', async () =>
   assert.equal((await call('getPanelData', { issueKey: 'PROC-1' })).request.sample, true);
   await call('saveRequest', { issueKey: 'PROC-1', partNumber: 'BR-114', quantity: '2000', requiredBy: '2027-01-15' });
   assert.equal((await call('getPanelData', { issueKey: 'PROC-1' })).request.sample, false);
+});
+
+test('notes add to the table instead of repeating it', async () => {
+  const { createHost } = require('../tools/host.cjs');
+  const host = createHost();
+  await host.seed('PROC-123', '2026-12-22');
+  await host.invoke('addQuote', { issueKey: 'PROC-123', vendor: 'Halgren', unitPrice: '4.10', tooling: '0', leadDays: '20' });
+  const { rows } = await host.invoke('getPanelData', { issueKey: 'PROC-123' });
+  const notes = Object.fromEntries(rows.map((r) => [r.vendor, r.notes.concat(r.history).join(' ')]));
+
+  assert.doesNotMatch(Object.values(notes).join(' '), /over the budget|days late|freight/);
+  assert.match(notes.Corvus, /5,000 units instead of 2,000/);
+  assert.match(notes.Corvus, /does not state the finish/);
+  assert.match(notes.Halgren, /does not state the finish/);
+  assert.match(notes['Atlas Metal'], /^Approved for this part on 2026-10-02\. /);
+  assert.match(notes.Braewood, /declined on 2026-09-14/);
+});
+
+test('the panel puts every supplier in one table with total, arrival and status', async () => {
+  const { createHost } = require('../tools/host.cjs');
+  const { renderPanel } = require('../tools/render-panel.cjs');
+  const { paint } = require('../tools/ui-paint.cjs');
+  const host = createHost();
+  await host.seed('PROC-123', '2026-12-22');
+  const docs = await renderPanel(host);
+  const html = paint(docs[docs.length - 1]);
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  assert.match(text, /Supplier What the order costs Total Arrives Status/);
+  assert.match(text, /Atlas Metal \$3\.90 × 2,000 \+ \$1,200 tooling \+ \$380 freight \$9,380 13 Jan 2027, 9 days early Over budget/);
+  assert.match(text, /Corvus \$3\.40 × 5,000 .* \$17,950 .* \$8,950 over/);
+  assert.doesNotMatch(html, /data-unknown/, 'the local painter must know every component the panel uses');
 });

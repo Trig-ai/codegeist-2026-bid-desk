@@ -1,15 +1,14 @@
 # Bid Desk — Forge manifest
 #
-# Replace app.id with the id that `forge register` gives you before deploying;
-# the placeholder below is valid YAML but will not deploy.
+# app.id belongs to the deployed app. To deploy your own copy, run `forge register` first;
+# it writes your app.id here.
 #
 # Modules: one Jira issue panel, six Rovo/MCP actions, one MCP server, one Rovo agent.
 # rovo:mcp is Preview and requires the app.rovo metadata below (mandatory from 5 Jan 2027).
-# The schema bundled in Forge CLI 16.2.0 does not list app.rovo yet, although the manifest
-# reference documents it. If the deploy check refuses it, remove the block and deploy again.
+# rovo:agent has no followUpPrompt: the deploy check answers "Agent not allowed" when it is set.
 
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/46ae4b7f-413d-4d68-9fdf-2adad58b5945
   runtime:
     name: nodejs24.x
     memoryMB: 256
@@ -55,9 +54,9 @@ modules:
       function: actGetPurchaseRequest
       actionVerb: GET
       description: >
-        Read the purchase request on a Jira issue: part number, quantity, budget, currency
-        and required-by date, plus how many quotes and past decisions exist for the part.
-        Call this first, before comparing quotes.
+        Read the purchase request on a Jira issue: part number, quantity,
+        budget, currency and required-by date, plus how many quotes and past
+        decisions exist for the part. Call this first, before comparing quotes.
       inputs:
         issueKey:
           title: Jira issue key
@@ -70,9 +69,10 @@ modules:
       function: actListSupplierQuotes
       actionVerb: GET
       description: >
-        Return every supplier quote recorded on a purchase request exactly as stored,
-        including fields the supplier left blank. Use this when the user asks what quotes
-        exist, or when you need the raw numbers before evaluating.
+        Return every supplier quote recorded on a purchase request exactly as
+        stored, including fields the supplier left blank. Use this when the user
+        asks what quotes exist, or when you need the raw numbers before
+        evaluating.
       inputs:
         issueKey:
           title: Jira issue key
@@ -85,9 +85,10 @@ modules:
       function: actUpsertRequest
       actionVerb: CREATE
       description: >
-        Record or update the purchase request on an issue: part number, quantity, budget,
-        currency and the date the parts are needed. Do not invent any of these values; ask
-        the user for anything they have not given.
+        Record or update the purchase request on an issue: part number,
+        quantity, budget, currency and the date the parts are needed. Do not
+        invent any of these values; ask the user for anything they have not
+        given.
       inputs:
         issueKey:
           title: Jira issue key
@@ -108,7 +109,8 @@ modules:
           title: Part number
           type: string
           required: false
-          description: The part or item number, so past decisions on the same part can be found.
+          description: The part or item number, so past decisions on the same part can be
+            found.
         partName:
           title: Part name
           type: string
@@ -118,7 +120,8 @@ modules:
           title: Budget
           type: number
           required: false
-          description: Amount approved for this purchase, in the request currency. Blank if none is set.
+          description: Amount approved for this purchase, in the request currency. Blank
+            if none is set.
         currency:
           title: Currency
           type: string
@@ -133,16 +136,17 @@ modules:
           title: Quote date
           type: string
           required: false
-          description: The date the quotes were collected, as YYYY-MM-DD. Defaults to today; lead times are counted from this date.
+          description: The date the quotes were collected, as YYYY-MM-DD. Defaults to
+            today; lead times are counted from this date.
 
     - key: add-supplier-quote
       name: Add supplier quote
       function: actAddSupplierQuote
       actionVerb: CREATE
       description: >
-        Record one supplier quote on a purchase request. Use only numbers the supplier
-        actually gave. Never estimate a price, lead time, tooling cost or finish; leave the
-        input blank instead.
+        Record one supplier quote on a purchase request. Use only numbers the
+        supplier actually gave. Never estimate a price, lead time, tooling cost
+        or finish; leave the input blank instead.
       inputs:
         issueKey:
           title: Jira issue key
@@ -163,22 +167,26 @@ modules:
           title: Minimum order quantity
           type: integer
           required: false
-          description: The smallest quantity the supplier will produce. Blank means no stated minimum.
+          description: The smallest quantity the supplier will produce. Blank means no
+            stated minimum.
         tooling:
           title: Tooling or setup cost
           type: number
           required: false
-          description: One-time cost in the request currency. Blank means the supplier did not state it.
+          description: One-time cost in the request currency. Blank means the supplier did
+            not state it.
         freight:
           title: Freight cost
           type: number
           required: false
-          description: Shipping cost in the request currency. Blank means the supplier did not state it.
+          description: Shipping cost in the request currency. Blank means the supplier did
+            not state it.
         leadDays:
           title: Lead time in days
           type: integer
           required: false
-          description: Days from order to delivery. Blank means the supplier did not state it.
+          description: Days from order to delivery. Blank means the supplier did not state
+            it.
         finish:
           title: Finish or specification
           type: string
@@ -190,9 +198,10 @@ modules:
       function: actEvaluateQuotes
       actionVerb: GET
       description: >
-        Compare all quotes on a request. Returns the ranking, what blocks each quote (budget,
-        date, minimum order, missing fields, a past decline) and one recommendation with its
-        reason. Call this before recommending anything yourself.
+        Compare all quotes on a request. Returns the ranking, what blocks each
+        quote (budget, date, minimum order, missing fields, a past decline) and
+        one recommendation with its reason. Call this before recommending
+        anything yourself.
       inputs:
         issueKey:
           title: Jira issue key
@@ -205,9 +214,10 @@ modules:
       function: actPostRecommendation
       actionVerb: CREATE
       description: >
-        Post the current evaluation as a comment on the Jira issue and record the decision
-        against the part number so later requests can see it. Ask the user for permission
-        before calling this; it writes to the issue where other people will read it.
+        Post the current evaluation as a comment on the Jira issue and record
+        the decision against the part number so later requests can see it. Ask
+        the user for permission before calling this; it writes to the issue
+        where other people will read it.
       inputs:
         issueKey:
           title: Jira issue key
@@ -229,7 +239,8 @@ modules:
   rovo:agent:
     - key: biddesk-agent
       name: Bid Desk agent
-      description: Compares supplier quotes on a purchase request and states what blocks the approval.
+      description: Compares supplier quotes on a purchase request and states what
+        blocks the approval.
       prompt: resource:agent-resource;prompts/bid-desk-agent.md
       conversationStarters:
         - Which quote should we take for PROC-123, and why?
@@ -242,7 +253,6 @@ modules:
         - add-supplier-quote
         - evaluate-quotes
         - post-recommendation
-      followUpPrompt: Offer the next step that would settle the blocker, such as asking the supplier to expedite or requesting the budget exception.
 
 permissions:
   scopes:

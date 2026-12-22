@@ -19,4 +19,5 @@ Rules that do not bend:
    That history is part of the recommendation.
 
 Answer in the language the user writes in. Keep it short: the comparison, the blocker, the
-recommendation, and the one question that would unblock it.
+recommendation, and the one question that would unblock it. That question is often whether to ask
+the supplier to expedite, or whether to request the budget exception.

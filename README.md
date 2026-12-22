@@ -96,7 +96,7 @@ Forge app does not expose.
 npm test
 ```
 
-52 tests, no Atlassian account needed:
+70 tests, no Atlassian account needed:
 
 - `tests/evaluate.test.js` — MOQ quantity, landed cost, missing cost → `null`, lateness,
   budget exception, past declines, ranking, labels
@@ -106,8 +106,10 @@ npm test
 - `tests/actions.test.js` — request/quote storage, validation refusals, ADF comment,
   decision recorded per part number, the sample data keeps the same story on any date
 - `tests/manifest.test.js` — module keys, action→function→export wiring, `rovo:agent` and
-  `rovo:mcp` limits, `app.rovo` metadata limits, resource files exist, **the panel imports
-  only components that UI Kit 2 actually exports**, and no secret or email is committed
+  `rovo:mcp` limits, `app.rovo` metadata limits, resource files exist, **the panel mounts itself and imports only
+  components that UI Kit 2 actually exports**, and no secret or email is committed
+- `tests/forge-deps.test.js` — the storage and Jira defaults the deployed app uses exist in
+  the installed Forge packages, and storage keys stay inside Forge's character rules
 - `tests/mcp.test.js` — a real MCP client over stdio: initialise, tools/list, tools/call,
   error responses
 

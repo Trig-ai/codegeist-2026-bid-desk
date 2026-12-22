@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke, view } from '@forge/bridge';
-import {
+import ForgeReconciler, {
   Stack,
   Inline,
   Box,
@@ -124,7 +124,7 @@ function QuoteRow({ row, money }) {
   );
 }
 
-export default function App() {
+function App() {
   const [issueKey, setIssueKey] = useState(null);
   const [state, setState] = useState({ loading: true });
   const [setup, setSetup] = useState({ partNumber: '', partName: '', quantity: '', budget: '', requiredBy: '' });
@@ -149,8 +149,11 @@ export default function App() {
   };
 
   const load = useCallback(async (key) => {
-    const data = await invoke('getPanelData', { issueKey: key });
-    apply(data);
+    try {
+      apply(await invoke('getPanelData', { issueKey: key }));
+    } catch (e) {
+      setState({ loading: false, failed: true });
+    }
   }, []);
 
   useEffect(() => {
@@ -166,7 +169,14 @@ export default function App() {
     try {
       const data = await invoke(name, Object.assign({ issueKey }, payload));
       apply(data);
-      if (data && data.lastSaved && data.lastSaved.ok === false) setError(data.lastSaved.error);
+      if (data && data.lastSaved && data.lastSaved.ok === false) {
+        setError(data.lastSaved.error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      setError('That did not go through. Nothing was changed; try again.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -180,6 +190,14 @@ export default function App() {
           <Text>Reading quotes…</Text>
         </Inline>
       </Box>
+    );
+  }
+
+  if (state.failed) {
+    return (
+      <SectionMessage appearance="error" title="Bid Desk could not read this issue">
+        <Text>Reload the page. If it happens again, check that the app is still installed on this site.</Text>
+      </SectionMessage>
     );
   }
 
@@ -269,7 +287,7 @@ export default function App() {
           </Text>
           <Text size="small" color="color.text.subtle">
             Budget {data.request.budget === null ? 'not set' : money(data.request.budget)} ·
-            quotes recorded {friendlyDate(data.request.quoteDate)} ·
+            quotes recorded {friendlyDate(data.request.quoteDate)} ·{' '}
             {(data.rows || []).length} quote{(data.rows || []).length === 1 ? '' : 's'}
           </Text>
         </Stack>
@@ -324,7 +342,7 @@ export default function App() {
               appearance="primary"
               isDisabled={busy}
               onClick={async () => {
-                await run('addQuote', quote);
+                if (!(await run('addQuote', quote))) return;
                 setQuote({ vendor: '', unitPrice: '', moq: '', tooling: '', freight: '', leadDays: '', finish: '' });
                 setShowQuote(false);
               }}
@@ -345,9 +363,11 @@ export default function App() {
         <Button appearance="subtle" isDisabled={busy} onClick={() => setShowQuote(true)}>
           Add a quote
         </Button>
-        <Button appearance="subtle" isDisabled={busy} onClick={() => run('seedDemo')}>
-          Reset sample
-        </Button>
+        {data.request && data.request.sample ? (
+          <Button appearance="subtle" isDisabled={busy} onClick={() => run('seedDemo')}>
+            Reset sample
+          </Button>
+        ) : null}
       </ButtonGroup>
 
       {state.data && state.data.posted ? (
@@ -366,3 +386,9 @@ export default function App() {
     </Stack>
   );
 }
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);

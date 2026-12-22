@@ -5,6 +5,8 @@
 #
 # Modules: one Jira issue panel, six Rovo/MCP actions, one MCP server, one Rovo agent.
 # rovo:mcp is Preview and requires the app.rovo metadata below (mandatory from 5 Jan 2027).
+# The schema bundled in Forge CLI 16.2.0 does not list app.rovo yet, although the manifest
+# reference documents it. If the deploy check refuses it, remove the block and deploy again.
 
 app:
   id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
@@ -27,7 +29,9 @@ modules:
       resource: main
       resolver:
         function: resolver
+      render: native
       title: Bid Desk
+      icon: resource:icons;bid-desk.svg
 
   function:
     - key: resolver
@@ -36,7 +40,7 @@ modules:
       handler: actions.getPurchaseRequest
     - key: actListSupplierQuotes
       handler: actions.listSupplierQuotes
-    - key: actUpsertPurchaseRequest
+    - key: actUpsertRequest
       handler: actions.upsertPurchaseRequest
     - key: actAddSupplierQuote
       handler: actions.addSupplierQuote
@@ -51,10 +55,9 @@ modules:
       function: actGetPurchaseRequest
       actionVerb: GET
       description: >
-        Read the purchase request recorded on a Jira issue: part number, quantity, budget,
-        currency, required-by date, plus how many quotes are recorded and how many past
-        decisions exist for the same part. Call this first when you need the request
-        before comparing quotes.
+        Read the purchase request on a Jira issue: part number, quantity, budget, currency
+        and required-by date, plus how many quotes and past decisions exist for the part.
+        Call this first, before comparing quotes.
       inputs:
         issueKey:
           title: Jira issue key
@@ -79,7 +82,7 @@ modules:
 
     - key: upsert-purchase-request
       name: Record purchase request
-      function: actUpsertPurchaseRequest
+      function: actUpsertRequest
       actionVerb: CREATE
       description: >
         Record or update the purchase request on an issue: part number, quantity, budget,
@@ -187,10 +190,9 @@ modules:
       function: actEvaluateQuotes
       actionVerb: GET
       description: >
-        Compare all quotes on a purchase request and return the ranking, the exact blockers
-        (budget overage, missed promise date, MOQ forcing a larger order, missing fields, a
-        past decline for the same supplier and part), and one recommendation with its
-        reason. Call this before making any recommendation of your own.
+        Compare all quotes on a request. Returns the ranking, what blocks each quote (budget,
+        date, minimum order, missing fields, a past decline) and one recommendation with its
+        reason. Call this before recommending anything yourself.
       inputs:
         issueKey:
           title: Jira issue key
@@ -253,3 +255,5 @@ resources:
     path: src/ui/index.jsx
   - key: agent-resource
     path: resource/agent
+  - key: icons
+    path: resource/icons

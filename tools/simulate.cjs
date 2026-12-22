@@ -7,16 +7,14 @@
 //   node tools/simulate.cjs
 
 const { createHost, adfToText } = require('./host.cjs');
-const { evaluate } = require('../src/core/evaluate');
-const { toPlainText } = require('../src/core/format');
-const fixtures = require('../src/core/fixtures.json');
 
 async function main() {
-  const result = evaluate(fixtures.request, fixtures.quotes, fixtures.pastDecisions);
-  process.stdout.write(toPlainText(result, fixtures.request.issueKey) + '\n\n');
-
+  // The sample is dated 15 Dec 2026, the date used in the demo video.
   const host = createHost();
   await host.seed('PROC-123', '2026-12-15');
+  const evaluated = await host.invokeAction('evaluate-quotes', { issueKey: 'PROC-123' });
+  process.stdout.write(evaluated.plainText + '\n\n');
+
   const posted = await host.invoke('postRecommendation', { issueKey: 'PROC-123' });
   process.stdout.write('--- the comment this posts to the issue ---\n\n');
   process.stdout.write(adfToText(host.posted[0].adf) + '\n\n');

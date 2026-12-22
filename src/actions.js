@@ -13,7 +13,12 @@ const fixtures = require('./core/fixtures.json');
 
 const requestKey = (issueKey) => 'request:' + issueKey;
 const quotesKey = (issueKey) => 'quotes:' + issueKey;
-const decisionKey = (partNumber) => 'decision:' + partNumber;
+// Forge storage keys allow only letters, digits, spaces and : . _ - #, up to 500 characters.
+// Part numbers come from people ("BR/114"), so anything else is written as #<code point>#.
+const decisionKey = (partNumber) =>
+  ('decision:' + partNumber)
+    .replace(/[^a-zA-Z0-9:._\s-]/gu, (c) => '#' + c.codePointAt(0).toString(16) + '#')
+    .slice(0, 500);
 
 // Action functions are called with { payload } by Rovo/MCP; keep the shape tolerant
 // so the same handlers work when invoked from the UI resolver during local testing.
@@ -121,7 +126,10 @@ function createHandlers(deps) {
       requiredBy: String(p.requiredBy),
       quoteDate: p.quoteDate ? String(p.quoteDate) : new Date().toISOString().slice(0, 10),
       buyer: p.buyer ? String(p.buyer) : existing ? existing.buyer : null,
-      note: p.note ? String(p.note) : existing ? existing.note : null
+      note: p.note ? String(p.note) : existing ? existing.note : null,
+      // Set only by seedDemo, so the panel offers "Reset sample" on the sample and never
+      // on a request somebody typed in.
+      sample: p.sample === true
     };
     await storage.set(requestKey(issueKey), request);
     return { ok: true, issueKey, request };
@@ -262,7 +270,8 @@ function createHandlers(deps) {
       requiredBy: addDays(quoteDate, f.request.requiredByOffsetDays || 31),
       quoteDate,
       buyer: f.request.buyer,
-      note: f.request.note
+      note: f.request.note,
+      sample: true
     });
     for (const q of f.quotes) {
       await handlers.addSupplierQuote(Object.assign({ receivedAt: quoteDate }, q, { issueKey }));
@@ -295,17 +304,19 @@ function createHandlers(deps) {
 
 function forgeDeps() {
   // Required lazily so this module can be imported by tests and tools that run
-  // outside Forge (where @forge/api has no host to talk to).
-  const forgeApi = require('@forge/api');
-  const { storage, api, route } = forgeApi;
+  // outside Forge (where @forge/api has no host to talk to). @forge/api 8 no longer
+  // exports storage; it lives in @forge/kvs.
+  const { asApp, route } = require('@forge/api');
+  const { kvs } = require('@forge/kvs');
   return {
     storage: {
-      get: (key) => storage.get(key),
-      set: (key, value) => storage.set(key, value)
+      get: (key) => kvs.get(key),
+      set: (key, value) => kvs.set(key, value),
+      delete: (key) => kvs.delete(key)
     },
     commenter: {
       postComment: async (issueKey, adf) => {
-        const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+        const res = await asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
           method: 'POST',
           headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
           body: JSON.stringify({ body: adf })

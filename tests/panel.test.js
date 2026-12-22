@@ -147,3 +147,11 @@ test('a quote missing a cost is ranked last and named', async () => {
   assert.equal(halgren.label, 'Unpriced');
   assert.deepEqual(halgren.breakdown.missing, ['tooling', 'freight']);
 });
+
+test('the panel knows sample data from a request somebody typed in', async () => {
+  const { call } = setup();
+  await call('seedDemo', { issueKey: 'PROC-1', today: '2026-12-15' });
+  assert.equal((await call('getPanelData', { issueKey: 'PROC-1' })).request.sample, true);
+  await call('saveRequest', { issueKey: 'PROC-1', partNumber: 'BR-114', quantity: '2000', requiredBy: '2027-01-15' });
+  assert.equal((await call('getPanelData', { issueKey: 'PROC-1' })).request.sample, false);
+});

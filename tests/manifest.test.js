@@ -65,6 +65,10 @@ test('the Rovo agent is wired to the same actions it advertises', () => {
   }
 });
 
+test('function keys fit the 23 characters the manifest schema allows', () => {
+  for (const key of functionKeys()) assert.ok(key.length <= 23, key + ' is ' + key.length + ' characters');
+});
+
 test('every action points at a function module that exists and exports a handler', () => {
   const actions = require(path.join(ROOT, 'src/actions.js'));
   const verbs = ['GET', 'CREATE', 'UPDATE', 'DELETE', 'TRIGGER'];
@@ -73,6 +77,7 @@ test('every action points at a function module that exists and exports a handler
     assert.ok(verbs.includes(action.actionVerb), action.key + ' has an invalid actionVerb');
     assert.ok(action.name && action.name.length > 0, action.key + ' needs a name');
     assert.ok(action.description && action.description.length > 40, action.key + ' needs a real description');
+    assert.ok(action.description.length <= 255, action.key + ' description is over the 255 characters the manifest schema allows');
     assert.ok(action.inputs && Object.keys(action.inputs).length > 0, action.key + ' needs inputs');
     for (const [name, input] of Object.entries(action.inputs)) {
       assert.ok(input.title, action.key + '.' + name + ' needs a title');
@@ -120,7 +125,7 @@ test('the panel resource exists and the UI imports only real UI Kit 2 components
 
   assert.ok(exported.has('Stack') && exported.has('Textfield'), 'sanity: component list was read');
 
-  const importBlock = source.match(/import\s*\{([^}]*)\}\s*from\s*'@forge\/react'/);
+  const importBlock = source.match(/import\s*(?:\w+\s*,\s*)?\{([^}]*)\}\s*from\s*'@forge\/react'/);
   assert.ok(importBlock, 'the panel imports from @forge/react');
   const imported = importBlock[1]
     .split(',')
@@ -128,6 +133,19 @@ test('the panel resource exists and the UI imports only real UI Kit 2 components
     .filter(Boolean);
   const missing = imported.filter((name) => !exported.has(name));
   assert.deepEqual(missing, [], 'these are not UI Kit 2 components: ' + missing.join(', '));
+});
+
+test('the panel is declared as UI Kit, has an icon file and mounts itself', () => {
+  const panel = manifest.modules['jira:issuePanel'][0];
+  assert.equal(panel.render, 'native', 'without render: native Forge treats the panel as Custom UI');
+  const icon = String(panel.icon || '').match(/^resource:([^;]+);(.+)$/);
+  assert.ok(icon, 'the panel needs an icon');
+  const iconResource = manifest.resources.find((r) => r.key === icon[1]);
+  assert.ok(iconResource, 'icon resource ' + icon[1] + ' is declared');
+  assert.ok(fs.existsSync(path.join(ROOT, iconResource.path, icon[2])), 'icon file missing');
+  const entry = manifest.resources.find((r) => r.key === panel.resource);
+  const source = fs.readFileSync(path.join(ROOT, entry.path), 'utf8');
+  assert.match(source, /ForgeReconciler\.render\(/, 'the entry file must render itself or Jira shows an empty panel');
 });
 
 test('the agent prompt resource the manifest points at exists and is not a stub', () => {

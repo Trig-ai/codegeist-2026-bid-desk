@@ -162,7 +162,7 @@ hosted outside Atlassian: no remote backend, no external database.
 
 ## Notes for whoever submits this
 
-- The form asks for a video under 5 minutes; the script in `docs/demo-script.md` runs 2:40.
+- The form asks for a video under 5 minutes; the script in `docs/demo-script.md` runs 2:36.
 - Select category **Apps for Specialized Industries** and both bonus prizes: the same
   submission can win one grand prize and one bonus prize.
 - The installation link must come from a production deploy (`forge deploy -e production`),

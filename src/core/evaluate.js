@@ -266,7 +266,8 @@ function evaluate(request, quotes, pastDecisions) {
       requiredBy: request.requiredBy,
       quoteDate: request.quoteDate,
       buyer: request.buyer || null,
-      note: request.note || null
+      note: request.note || null,
+      sample: request.sample === true
     },
     rows,
     ranking: ordered.map((row) => row.vendor),

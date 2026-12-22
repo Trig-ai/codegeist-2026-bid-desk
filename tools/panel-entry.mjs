@@ -1,16 +1,10 @@
-// Renders src/ui/index.jsx outside Atlassian, using the real @forge/react reconciler,
-// and keeps the ForgeDoc tree it produces. tools/panel-preview.mjs paints that tree.
+// Runs src/ui/index.jsx outside Atlassian, using the real @forge/react reconciler, and
+// keeps the ForgeDoc tree it produces. tools/ui-paint.cjs paints that tree.
 //
-// The panel component, the resolvers behind it and the evaluation are the same files
-// that deploy to Forge; only @forge/bridge is replaced (see tools/shims/forge-bridge.mjs).
-
-import React from 'react';
-import * as ForgeReact from '@forge/react';
-import App from '../src/ui/index.jsx';
-
-// @forge/react is CJS with a default export; resolve it however the bundler wrapped it.
-const mod = ForgeReact.default || ForgeReact;
-const ForgeReconciler = mod && mod.default && mod.default.render ? mod.default : mod;
+// This loads the deployed entry file and waits for it to render itself. If index.jsx ever
+// stops calling ForgeReconciler.render, nothing is captured and the tests fail, which is
+// what Jira would show too: an empty panel. Only @forge/bridge is replaced
+// (see tools/shims/forge-bridge.mjs).
 
 export default async function renderPanel(host) {
   const captured = [];
@@ -23,7 +17,7 @@ export default async function renderPanel(host) {
       }
     }
   };
-  ForgeReconciler.render(React.createElement(App));
+  await import('../src/ui/index.jsx');
   // The panel loads its data with promises; let those settle and the reconcile land.
   for (let i = 0; i < 40; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 10));

@@ -71,7 +71,7 @@ function commentPage(adf, options = {}) {
 <style>
   body{margin:0;background:${options.background || '#FFFFFF'};width:${options.width || 760}px;
     padding:${options.padding || '24px 28px'};box-sizing:border-box;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-family:"Atlassian Sans",Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     color:#172B4D;font-size:14px;line-height:20px;-webkit-font-smoothing:antialiased;}
   h3{font-size:16px;line-height:20px;margin:0 0 8px;font-weight:600;}
   h4{font-size:14px;line-height:20px;margin:16px 0 6px;font-weight:600;}

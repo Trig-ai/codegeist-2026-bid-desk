@@ -188,7 +188,7 @@ function paintPanel(doc, options = {}) {
 <style>
   html,body{margin:0;background:${options.background || '#FFFFFF'};}
   body{width:${width}px;box-sizing:border-box;padding:${options.padding || '16px'};
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-family:"Atlassian Sans",Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     -webkit-font-smoothing:antialiased;color:#172B4D;}
   *{box-sizing:border-box;}
 </style></head>

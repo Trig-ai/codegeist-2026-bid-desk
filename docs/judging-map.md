@@ -22,7 +22,7 @@ and says where the app is deliberately not claiming something.
 | **Design** — a complete product experience | The panel answers "what do I do now": ranked rows, a verdict with the exact overage, the reason a supplier is not the answer, the line that stops the cheaper-looking quote from winning, and a button that puts the decision on the issue. Empty state records a real request instead of only loading a demo. | `src/ui/index.jsx`, `docs/preview/panel.png` |
 | **Potential Impact** — a credible case for a real audience | The demo request is an ordinary purchasing pattern: three quotes, one trap, one four-day slip, a 4.2% overage. The cost of the mistake is stated in dollars, and the history problem (same part, three months apart) is the reason the app stores decisions per part number. | `docs/submission-devpost.md`, `src/core/fixtures.json` |
 | **Innovation/Idea** | Reframing quote comparison as "what blocks the approval" instead of a price table; refusing to rank an incomplete quote; carrying the decline reason into the next request for the same part. | `src/core/evaluate.js` verdict logic |
-| **Presentation** — the video demonstrates it end to end | 2:40 video, no narration: the panel, the verdict, a real MCP session over stdio, and the comment that lands on the issue. Numbers in the video are produced by the code in the repository. | `docs/demo-script.md`, video link in the submission |
+| **Presentation** — the video demonstrates it end to end | 2:36 video, no narration: the panel, the verdict, a real MCP session over stdio, and the comment that lands on the issue. Numbers in the video are produced by the code in the repository. | `docs/demo-script.md`, video link in the submission |
 
 ## Bonus prizes
 

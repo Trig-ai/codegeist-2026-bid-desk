@@ -27,9 +27,9 @@ main .key{color:#44546F;margin-bottom:4px}
 main .ask{margin:12px 0 26px;max-width:640px}
 main h2{font-size:15px;margin-bottom:10px}
 .none{color:#44546F}
-.comment{background:#fff;padding:20px 24px;margin-bottom:16px}
+.comment{background:#fff;padding:18px 20px;margin-bottom:16px;overflow-x:auto}
 .comment h3{font-size:17px;margin-bottom:6px}.comment h4{font-size:14px;margin:14px 0 4px}.comment p{margin-bottom:6px}
-.comment table{border-collapse:collapse;margin:8px 0;font-size:13px;font-variant-numeric:tabular-nums}.comment td,.comment th{border:1px solid #C1C7D0;padding:5px 9px;text-align:left}.comment ul{padding-left:20px}
+.comment table{border-collapse:collapse;margin:8px 0;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}.comment td,.comment th{border:1px solid #C1C7D0;padding:4px 5px;text-align:left}.comment td p,.comment th p{margin:0}.comment ul{padding-left:20px}
 aside{background:#fff;overflow:auto;padding:26px 24px 40px;scroll-behavior:auto}
 [data-button]{cursor:pointer}[data-off]{cursor:default}
 input{height:32px;width:100%;border:1px solid #8590A2;border-radius:3px;padding:0 8px;font:14px Inter,sans-serif;color:#172B4D}

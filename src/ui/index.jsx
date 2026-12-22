@@ -346,20 +346,20 @@ function App() {
       {showQuote ? (
         <Stack space="space.150">
           <Text weight="medium">Add a supplier quote</Text>
-          <Field id="vendor" label="Supplier" value={quote.vendor} placeholder="Corvus"
+          <Field id="vendor" label="Supplier" value={quote.vendor}
             onChange={(v) => setQuote({ ...quote, vendor: v })} />
-          <Field id="unitPrice" label="Unit price" type="number" value={quote.unitPrice} placeholder="3.40"
-            helper="Needed. Leave any field below blank if the supplier did not state it."
+          <Field id="unitPrice" label="Unit price" type="number" value={quote.unitPrice}
+            helper="Needed. Leave a field below blank if the supplier did not state it. Enter 0 if it is included."
             onChange={(v) => setQuote({ ...quote, unitPrice: v })} />
-          <Field id="moq" label="Minimum order quantity" type="number" value={quote.moq} placeholder="5000"
+          <Field id="moq" label="Minimum order quantity" type="number" value={quote.moq} placeholder="Not stated"
             onChange={(v) => setQuote({ ...quote, moq: v })} />
-          <Field id="tooling" label="Tooling / setup cost" type="number" value={quote.tooling} placeholder="650"
+          <Field id="tooling" label="Tooling / setup cost" type="number" value={quote.tooling} placeholder="Not stated"
             onChange={(v) => setQuote({ ...quote, tooling: v })} />
-          <Field id="freight" label="Freight" type="number" value={quote.freight} placeholder="300"
+          <Field id="freight" label="Freight" type="number" value={quote.freight} placeholder="Not stated"
             onChange={(v) => setQuote({ ...quote, freight: v })} />
-          <Field id="leadDays" label="Lead time in days" type="number" value={quote.leadDays} placeholder="15"
+          <Field id="leadDays" label="Lead time in days" type="number" value={quote.leadDays} placeholder="Not stated"
             onChange={(v) => setQuote({ ...quote, leadDays: v })} />
-          <Field id="finish" label="Finish / specification" value={quote.finish} placeholder="anodized"
+          <Field id="finish" label="Finish / specification" value={quote.finish} placeholder="Not stated"
             onChange={(v) => setQuote({ ...quote, finish: v })} />
           {error ? <ErrorMessage>{error}</ErrorMessage> : null}
           <ButtonGroup>
@@ -381,19 +381,21 @@ function App() {
         </Stack>
       ) : null}
 
-      <ButtonGroup>
-        <Button appearance="primary" isDisabled={busy || !verdict} onClick={() => run('postRecommendation')}>
-          Post comparison
-        </Button>
-        <Button appearance="subtle" isDisabled={busy} onClick={() => { setError(null); setShowQuote(true); }}>
-          Add a quote
-        </Button>
-        {data.request && data.request.sample ? (
-          <Button appearance="subtle" isDisabled={busy} onClick={() => run('seedDemo')}>
-            Reset sample
+      {showQuote ? null : (
+        <ButtonGroup>
+          <Button appearance="primary" isDisabled={busy || !verdict} onClick={() => run('postRecommendation')}>
+            Post comparison
           </Button>
-        ) : null}
-      </ButtonGroup>
+          <Button appearance="subtle" isDisabled={busy} onClick={() => { setError(null); setShowQuote(true); }}>
+            Add a quote
+          </Button>
+          {data.request && data.request.sample ? (
+            <Button appearance="subtle" isDisabled={busy} onClick={() => run('seedDemo')}>
+              Reset sample
+            </Button>
+          ) : null}
+        </ButtonGroup>
+      )}
 
       {state.data && state.data.posted ? (
         <SectionMessage

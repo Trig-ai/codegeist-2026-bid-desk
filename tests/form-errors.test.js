@@ -31,7 +31,7 @@ test('a quote without a price is refused beside the form, in words from the form
 
   await click('Load the sample request');
   await click('Add a quote');
-  const supplier = nodes().find((n) => n.type === 'Textfield' && n.props.placeholder === 'Corvus');
+  const supplier = nodes().find((n) => n.type === 'Textfield' && n.props.name === 'vendor');
   supplier.props.onChange({ target: { value: 'Halgren' } });
   await new Promise((resolve) => setTimeout(resolve, 80));
   await click('Save quote');

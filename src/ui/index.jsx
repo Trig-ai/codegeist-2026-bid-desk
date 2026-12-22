@@ -63,6 +63,29 @@ function lozengeAppearance(label) {
   return 'default';
 }
 
+// The actions answer in field names, for agents. People see the labels on the form.
+const FIELD_LABEL = {
+  issueKey: 'The issue',
+  vendor: 'Supplier',
+  unitPrice: 'Unit price',
+  moq: 'Minimum order quantity',
+  tooling: 'Tooling / setup cost',
+  freight: 'Freight',
+  leadDays: 'Lead time in days',
+  partNumber: 'Part number',
+  quantity: 'Quantity',
+  budget: 'Budget',
+  requiredBy: 'Required by'
+};
+
+function readable(error) {
+  const text = String(error || '');
+  if (/^unitPrice is required/.test(text)) {
+    return 'Unit price is needed. Ask the supplier for it; do not estimate it.';
+  }
+  return text.replace(/^[a-zA-Z]+/, (word) => FIELD_LABEL[word] || word);
+}
+
 function Field({ id, label, value, onChange, placeholder, helper, type }) {
   return (
     <Stack space="space.050">
@@ -170,7 +193,7 @@ function App() {
       const data = await invoke(name, Object.assign({ issueKey }, payload));
       apply(data);
       if (data && data.lastSaved && data.lastSaved.ok === false) {
-        setError(data.lastSaved.error);
+        setError(readable(data.lastSaved.error));
         return false;
       }
       return true;
@@ -215,7 +238,7 @@ function App() {
           </Text>
         </Stack>
 
-        {error ? <ErrorMessage>{error}</ErrorMessage> : null}
+        {error && !showSetup ? <ErrorMessage>{error}</ErrorMessage> : null}
 
         {showSetup ? (
           <Stack space="space.150">
@@ -229,11 +252,12 @@ function App() {
               helper="Leave blank if the request has no budget." onChange={(v) => setSetup({ ...setup, budget: v })} />
             <Field id="requiredBy" label="Required by" value={setup.requiredBy} placeholder="2027-01-20"
               helper="YYYY-MM-DD" onChange={(v) => setSetup({ ...setup, requiredBy: v })} />
+            {error ? <ErrorMessage>{error}</ErrorMessage> : null}
             <ButtonGroup>
               <Button appearance="primary" isDisabled={busy} onClick={() => run('saveRequest', setup)}>
                 Save purchase request
               </Button>
-              <Button appearance="subtle" onClick={() => setShowSetup(false)}>
+              <Button appearance="subtle" onClick={() => { setError(null); setShowSetup(false); }}>
                 Cancel
               </Button>
             </ButtonGroup>
@@ -293,7 +317,7 @@ function App() {
         </Stack>
       ) : null}
 
-      {error ? <ErrorMessage>{error}</ErrorMessage> : null}
+      {error && !showQuote ? <ErrorMessage>{error}</ErrorMessage> : null}
 
       {verdict ? (
         <SectionMessage appearance={verdictAppearance} title={friendlyIn(verdict.headline)}>
@@ -325,7 +349,7 @@ function App() {
           <Field id="vendor" label="Supplier" value={quote.vendor} placeholder="Corvus"
             onChange={(v) => setQuote({ ...quote, vendor: v })} />
           <Field id="unitPrice" label="Unit price" type="number" value={quote.unitPrice} placeholder="3.40"
-            helper="Only numbers the supplier gave you. Leave a field blank if they did not state it."
+            helper="Needed. Leave any field below blank if the supplier did not state it."
             onChange={(v) => setQuote({ ...quote, unitPrice: v })} />
           <Field id="moq" label="Minimum order quantity" type="number" value={quote.moq} placeholder="5000"
             onChange={(v) => setQuote({ ...quote, moq: v })} />
@@ -337,6 +361,7 @@ function App() {
             onChange={(v) => setQuote({ ...quote, leadDays: v })} />
           <Field id="finish" label="Finish / specification" value={quote.finish} placeholder="anodized"
             onChange={(v) => setQuote({ ...quote, finish: v })} />
+          {error ? <ErrorMessage>{error}</ErrorMessage> : null}
           <ButtonGroup>
             <Button
               appearance="primary"
@@ -349,7 +374,7 @@ function App() {
             >
               Save quote
             </Button>
-            <Button appearance="subtle" onClick={() => setShowQuote(false)}>
+            <Button appearance="subtle" onClick={() => { setError(null); setShowQuote(false); }}>
               Cancel
             </Button>
           </ButtonGroup>
@@ -360,7 +385,7 @@ function App() {
         <Button appearance="primary" isDisabled={busy || !verdict} onClick={() => run('postRecommendation')}>
           Post comparison
         </Button>
-        <Button appearance="subtle" isDisabled={busy} onClick={() => setShowQuote(true)}>
+        <Button appearance="subtle" isDisabled={busy} onClick={() => { setError(null); setShowQuote(true); }}>
           Add a quote
         </Button>
         {data.request && data.request.sample ? (

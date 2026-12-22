@@ -55,6 +55,18 @@ test('a purchase request is stored per issue', async () => {
   assert.equal(read.quoteCount, 0);
 });
 
+test('a budget that cannot be read is refused, not stored as "no budget"', async () => {
+  const { handlers, storage } = harness();
+  for (const budget of ['$9,000', '9,000', -1]) {
+    const saved = await handlers.upsertPurchaseRequest({ ...request, budget });
+    assert.equal(saved.ok, false, String(budget));
+    assert.match(saved.error, /^budget /);
+  }
+  assert.equal(await storage.get('request:PROC-123'), null);
+  const none = await handlers.upsertPurchaseRequest({ ...request, budget: '' });
+  assert.equal(none.request.budget, null);
+});
+
 test('a request without a quantity or a required-by date is refused', async () => {
   const { handlers } = harness();
   assert.equal((await handlers.upsertPurchaseRequest({ issueKey: 'PROC-1', requiredBy: '2027-01-20' })).ok, false);

@@ -146,7 +146,7 @@ function paint(node) {
         : props.appearance === 'subtle'
           ? 'background:transparent;color:#44546F;'
           : 'background:#F1F2F4;color:#172B4D;';
-      return `<span style="display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:3px;font-size:14px;font-weight:500;${style}${
+      return `<span data-button="${esc(node.key || '')}"${props.isDisabled ? ' data-off="1"' : ''} style="display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:3px;font-size:14px;font-weight:500;${style}${
         props.isDisabled ? 'opacity:0.4;' : ''
       }white-space:nowrap">${esc(textOf(node))}</span>`;
     }
@@ -168,7 +168,7 @@ function paint(node) {
       return `<div style="font-size:12px;color:#AE2E24;line-height:16px">${esc(textOf(node))}</div>`;
 
     case 'Textfield':
-      return `<div style="height:32px;border:1px solid #8590A2;border-radius:3px;padding:0 8px;display:flex;align-items:center;font-size:14px;color:${
+      return `<div data-field="${esc(node.key || '')}" data-value="${esc(props.value || '')}" data-hint="${esc(props.placeholder || '')}" style="height:32px;border:1px solid #8590A2;border-radius:3px;padding:0 8px;display:flex;align-items:center;font-size:14px;color:${
         props.value ? '#172B4D' : '#8993A4'
       }">${esc(props.value || props.placeholder || '')}</div>`;
 

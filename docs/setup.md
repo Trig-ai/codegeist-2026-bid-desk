@@ -26,7 +26,7 @@ replaces it; a placeholder cannot deploy.
 Check the deploy before sharing anything:
 
 ```
-npm test                    # 70 tests, no account needed
+npm test                    # 72 tests, no account needed
 forge lint                  # needs the login above
 forge logs -e production    # after the first panel load, to see resolver errors
 ```

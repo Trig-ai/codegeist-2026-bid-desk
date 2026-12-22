@@ -90,13 +90,23 @@ node tools/mcp-client.cjs --pretty
 The tool list is read from `manifest.yml`, so the local server cannot advertise tools the
 Forge app does not expose.
 
+## Click the panel without an Atlassian account
+
+```
+node tools/live-panel.cjs      # then open http://127.0.0.1:8770
+```
+
+The panel is `src/ui/index.jsx` in the real `@forge/react` reconciler, so the buttons and the
+forms work and the comment lands on the left. Only the Atlassian host is replaced: storage is
+in memory, and the styling approximates Jira.
+
 ## Tests
 
 ```
 npm test
 ```
 
-70 tests, no Atlassian account needed:
+72 tests, no Atlassian account needed:
 
 - `tests/evaluate.test.js` — MOQ quantity, landed cost, missing cost → `null`, lateness,
   budget exception, past declines, ranking, labels
@@ -110,6 +120,8 @@ npm test
   components that UI Kit 2 actually exports**, and no secret or email is committed
 - `tests/forge-deps.test.js` — the storage and Jira defaults the deployed app uses exist in
   the installed Forge packages, and storage keys stay inside Forge's character rules
+- `tests/form-errors.test.js` — clicks and types through the real panel; a refused quote is
+  explained beside the form, in the form's words
 - `tests/mcp.test.js` — a real MCP client over stdio: initialise, tools/list, tools/call,
   error responses
 

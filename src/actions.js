@@ -115,13 +115,17 @@ function createHandlers(deps) {
       return { ok: false, error: 'quoteDate must be a real date in YYYY-MM-DD' };
     }
     const budget = toNumber(p.budget);
+    // A budget that cannot be read must not turn into "no budget": the verdict would approve
+    // an order nobody checked against the money.
+    if (Number.isNaN(budget)) return { ok: false, error: 'budget must be a number' };
+    if (budget !== null && budget < 0) return { ok: false, error: 'budget cannot be negative' };
     const existing = await loadRequest(issueKey);
     const request = {
       issueKey,
       partNumber: p.partNumber ? String(p.partNumber) : existing ? existing.partNumber : null,
       partName: p.partName ? String(p.partName) : existing ? existing.partName : null,
       quantity,
-      budget: budget === null || Number.isNaN(budget) ? null : budget,
+      budget,
       currency: (p.currency ? String(p.currency) : existing ? existing.currency : 'USD') || 'USD',
       requiredBy: String(p.requiredBy),
       quoteDate: p.quoteDate ? String(p.quoteDate) : new Date().toISOString().slice(0, 10),

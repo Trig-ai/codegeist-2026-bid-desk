@@ -125,26 +125,9 @@ npm test
 - `tests/mcp.test.js` — a real MCP client over stdio: initialise, tools/list, tools/call,
   error responses
 
-## Deploy it (the part that needs your Atlassian account)
+## Install it
 
-A judge needs an installation link, and the link exists only after a production deploy.
-
-```
-npm install -g @forge/cli
-forge login                                    # your Atlassian account
-forge register bid-desk                        # writes the real app.id into manifest.yml
-forge deploy -e production
-forge install --upgrade --site <your-site>.atlassian.net --product Jira
-```
-
-Then turn on sharing so the judges can install it: developer console → your app →
-**Distribution → Sharing**.
-
-For the MCP bonus, a site admin also enables the tools: Atlassian Administration → Apps →
-your site → **Connected apps** → Bid Desk → enable the six tools. The endpoint is
-`https://mcp.atlassian.com/forge/<appId>`.
-
-Detail, including what to check before recording the demo, is in `docs/setup.md`.
+Bid Desk is deployed to production. `docs/setup.md` has the installation link, what you should see on the issue, how to turn on the Rovo agent and the MCP tools, and how to deploy your own copy.
 
 ## Repository layout
 
@@ -163,16 +146,16 @@ tools/ui-paint.cjs            paints the ForgeDoc the component produces
 tools/mcp-server.cjs          MCP server over stdio
 tools/mcp-client.cjs          scripted MCP session
 tools/simulate.cjs            the whole evaluation on the demo data, one command
-docs/                         architecture, setup, judging map, submission text, demo script
+docs/                         installation and setup, architecture, previews
 ```
 
-## Scope, honestly
+## Limits
 
 - Quote intake is manual, or through `add-supplier-quote`. There is no email or PDF parser
   in this version.
 - Past decisions are stored per part number in Forge storage. There is no Teamwork Graph
   integration, and the submission does not claim the Teamwork Graph bonus.
 - One currency per request. No FX conversion, no price history, no supplier scorecards.
-- The panel needs a Forge deploy; the Rovo agent is invisible on sites where Rovo is off.
+- The Rovo agent does not appear on sites where Rovo is off.
 
-MIT licensed.
+MIT licensed. See `LICENSE`.

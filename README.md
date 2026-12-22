@@ -1,59 +1,53 @@
 # Bid Desk
 
-A Jira app for contract-manufacturing purchasing. Supplier quotes become one comparable,
-approval-ready decision on the issue where the purchase request already lives.
+Bid Desk compares supplier quotes on a Jira purchase request. It works out what each order would really cost, which one arrives in time, and what a supplier left out.
 
-Built on Atlassian Forge for **Codegeist 2026**, category **Apps for Specialized
-Industries**, submitted for the **Best Agents (Rovo)** and **Best app with Atlassian MCP**
-bonus prizes.
+It is an Atlassian Forge app, built for Codegeist 2026 in the Apps for Specialized Industries category and entered for the Best Agents (Rovo) bonus.
 
-![The Bid Desk issue panel](docs/preview/panel.png)
+![Bid Desk on a Jira issue, recommending Atlas Metal at $9,380](docs/preview/jira-panel.png)
 
-## The problem this solves
+**[Install it on your Jira site](docs/setup.md)**. You need to be a site admin. The app comes with a sample request, so you can try it in a minute.
 
-A purchase request for 2,000 machined brackets gets three quotes:
+## The problem
 
-| Supplier | Unit price | MOQ | Tooling | Freight | Lead time |
+A plant needs 2,000 machined brackets and gets three quotes.
+
+| Supplier | Unit price | Minimum order | Tooling | Freight | Lead time |
 | --- | --- | --- | --- | --- | --- |
 | Atlas Metal | $3.90 | 2,000 | $1,200 | $380 | 22 days |
 | Braewood | $4.35 | 2,000 | none | included | 34 days |
-| Corvus | $3.40 | **5,000** | $650 | $300 | 15 days |
+| Corvus | $3.40 | 5,000 | $650 | $300 | 15 days |
 
-The cheapest price per unit is $3.40. The order that actually ships is **$17,950**,
-because the minimum order is 5,000 units. The cheapest complete total ($8,700) arrives
-three days after the line restarts. The only workable option is $380 over budget.
+Corvus has the lowest unit price, but it only sells 5,000 at a time, so the order costs $17,950. Braewood has the lowest total, $8,700, and arrives three days late. Atlas Metal works, for $380 more than the $9,000 budget.
 
-None of this is hidden in the quotes. It is just not in one place, so it lives in a
-spreadsheet next to the Jira issue, and the next person to touch that part number starts
-from zero.
+Buyers usually do this in a spreadsheet and paste the answer into Jira. The approver sees a name and a number, and the reasons stay in the spreadsheet.
 
-Bid Desk does the arithmetic and states what is blocking:
+## What it does
 
-- unit price × the quantity you are forced to buy (MOQ), not the quantity requested
-- tooling and freight added, not ignored
-- the promise date compared with the required-by date
-- a missing field named, and the total reported as unknown rather than zero
-- past decisions on the same part number, including why a supplier was declined
+- Prices each order at the quantity that will ship, then adds tooling and freight.
+- Compares the arrival date with the date you need the parts.
+- Names a missing cost and leaves the total open. A blank is never read as zero.
+- Shows earlier decisions on the same part, including why a supplier was declined.
+- Posts the table and the reasons to the issue as a comment. It never places an order.
 
-It does not choose for you. It tells you the exact overage, the exact delay, and what
-would have to change.
+You can use it in three places.
 
-## What is in the app
-
-| Surface | Where it appears | Code |
+| Where | What you get | Code |
 | --- | --- | --- |
-| Issue panel | Bid Desk panel on a Jira issue: ranked quotes, verdict, add a quote, post the comparison | `src/ui/index.jsx` |
-| Rovo agent | "Bid Desk agent" with six actions it can call | `manifest.yml` → `rovo:agent`, `resource/agent/prompts/bid-desk-agent.md` |
-| MCP server | Six tools for Rovo Studio agents and external MCP clients | `manifest.yml` → `rovo:mcp` |
+| Issue panel | The recommendation, the quote table, a form for new quotes, and a button that posts the comparison | `src/ui/index.jsx` |
+| Rovo agent | "Bid Desk agent", which runs the comparison before it answers | `resource/agent/prompts/bid-desk-agent.md` |
+| MCP server | The same six actions as tools for outside clients | `manifest.yml`, `rovo:mcp` |
 
-Actions, exposed as MCP tools:
+![The Rovo agent recommends Atlas Metal and asks about the $380 exception](docs/preview/rovo-answer.png)
 
-- `get-purchase-request` — the request plus how many quotes and past decisions exist
-- `list-supplier-quotes` — raw quotes, blank fields included
-- `upsert-purchase-request` — record the request (quantity, budget, required-by)
-- `add-supplier-quote` — record one quote; a unit price is required, nothing is estimated
-- `evaluate-quotes` — ranking, blockers, verdict, plain-text comparison
-- `post-recommendation` — write the comparison as an ADF comment and record the decision
+The six actions:
+
+- `get-purchase-request`: the request, and how many quotes and past decisions exist
+- `list-supplier-quotes`: the quotes as entered, blanks included
+- `upsert-purchase-request`: record the quantity, budget and required date
+- `add-supplier-quote`: record one quote. Only the unit price is required
+- `evaluate-quotes`: the ranking, what blocks each quote, and the recommendation
+- `post-recommendation`: post the comment and save the decision under the part number
 
 ## Run it locally in two commands
 
@@ -97,7 +91,7 @@ node tools/live-panel.cjs      # then open http://127.0.0.1:8770
 ```
 
 The panel is `src/ui/index.jsx` in the real `@forge/react` reconciler, so the buttons and the
-forms work and the comment lands on the left. Only the Atlassian host is replaced: storage is
+forms work and the comment appears below the panel. Only the Atlassian host is replaced: storage is
 in memory, and the styling approximates Jira.
 
 ## Tests
@@ -108,26 +102,22 @@ npm test
 
 74 tests, no Atlassian account needed:
 
-- `tests/evaluate.test.js` — MOQ quantity, landed cost, missing cost → `null`, lateness,
+- `tests/evaluate.test.js`: MOQ quantity, landed cost, missing cost → `null`, lateness,
   budget exception, past declines, ranking, labels
-- `tests/format.test.js` — the comment is validated against Atlassian's own ADF JSON
+- `tests/format.test.js`: the comment is validated against Atlassian's own ADF JSON
   schema (`@atlaskit/adf-schema`, draft-04); table rows are never ragged; no `NaN`,
   `undefined` or `[object Object]` can reach the issue
-- `tests/actions.test.js` — request/quote storage, validation refusals, ADF comment,
+- `tests/actions.test.js`: request/quote storage, validation refusals, ADF comment,
   decision recorded per part number, the sample data keeps the same story on any date
-- `tests/manifest.test.js` — module keys, action→function→export wiring, `rovo:agent` and
+- `tests/manifest.test.js`: module keys, action→function→export wiring, `rovo:agent` and
   `rovo:mcp` limits, `app.rovo` metadata limits, resource files exist, **the panel mounts itself and imports only
   components that UI Kit 2 actually exports**, and no secret or email is committed
-- `tests/forge-deps.test.js` — the storage and Jira defaults the deployed app uses exist in
+- `tests/forge-deps.test.js`: the storage and Jira defaults the deployed app uses exist in
   the installed Forge packages, and storage keys stay inside Forge's character rules
-- `tests/form-errors.test.js` — clicks and types through the real panel; a refused quote is
+- `tests/form-errors.test.js`: clicks and types through the real panel; a refused quote is
   explained beside the form, in the form's words
-- `tests/mcp.test.js` — a real MCP client over stdio: initialise, tools/list, tools/call,
+- `tests/mcp.test.js`: a real MCP client over stdio: initialise, tools/list, tools/call,
   error responses
-
-## Install it
-
-Bid Desk is deployed to production. `docs/setup.md` has the installation link, what you should see on the issue, how to turn on the Rovo agent and the MCP tools, and how to deploy your own copy.
 
 ## Repository layout
 
@@ -154,7 +144,7 @@ docs/                         installation and setup, architecture, previews
 - Quote intake is manual, or through `add-supplier-quote`. There is no email or PDF parser
   in this version.
 - Past decisions are stored per part number in Forge storage. There is no Teamwork Graph
-  integration, and the submission does not claim the Teamwork Graph bonus.
+  integration.
 - One currency per request. No FX conversion, no price history, no supplier scorecards.
 - The Rovo agent does not appear on sites where Rovo is off.
 
